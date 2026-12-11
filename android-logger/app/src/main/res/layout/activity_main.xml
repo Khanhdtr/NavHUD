@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+<LinearLayout
+    android:orientation="vertical"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:padding="12dp"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+
+    <LinearLayout android:id="@+id/banner"
+        android:orientation="vertical"
+        android:background="#0F6E6A"
+        android:padding="12dp"
+        android:layout_marginBottom="8dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <ImageView android:id="@+id/bIcon" android:layout_width="64dp" android:layout_height="64dp"
+                android:layout_marginEnd="14dp"/>
+            <LinearLayout android:orientation="vertical"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+                <TextView android:id="@+id/bDist" android:textColor="#FFFFFF" android:textSize="30sp"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"/>
+                <TextView android:id="@+id/bRoad" android:textColor="#FFFFFF" android:textSize="24sp" android:textStyle="bold"
+                    android:maxLines="2" android:ellipsize="end"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"/>
+                <TextView android:id="@+id/bRoadDesc" android:textColor="#CFE8E6" android:textSize="15sp"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"/>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="8dp"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:id="@+id/bEta" android:textColor="#FFFFFF" android:textSize="16sp"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"/>
+            <TextView android:id="@+id/bSpeed" android:textColor="#FFFFFF" android:textSize="22sp" android:textStyle="bold"
+                android:text="-- km/h"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView android:text="HUD" android:textStyle="bold" android:paddingTop="10dp"
+        android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    <TextView android:id="@+id/hudStatus" android:textSize="13sp"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
+    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content">
+        <Button android:id="@+id/btnHud" android:text="Kết nối HUD"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+        <Button android:id="@+id/btnHudSim" android:text="Nối giả lập"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+        <Button android:id="@+id/btnPing" android:text="Gửi thử"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+    </LinearLayout>
+    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:text="Thử màn:" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        <Button android:id="@+id/btnT1" android:text="Sáng" android:minWidth="0dp" android:textSize="11sp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+        <Button android:id="@+id/btnT2" android:text="Lưu ảnh" android:minWidth="0dp" android:textSize="11sp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+        <Button android:id="@+id/btnT3" android:text="Khung" android:minWidth="0dp" android:textSize="11sp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+        <Button android:id="@+id/btnT4" android:text="Chữ" android:minWidth="0dp" android:textSize="11sp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+        <Button android:id="@+id/btnT5" android:text="Tốc độ" android:minWidth="0dp" android:textSize="11sp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+        <Button android:id="@+id/btnT0" android:text="Thoát" android:minWidth="0dp" android:textSize="11sp"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+    </LinearLayout>
+    <!-- Khung log tạm cho giai đoạn thử nghiệm, sẽ bỏ khi hoàn thiện -->
+    <TextView android:id="@+id/hudLog" android:typeface="monospace" android:textSize="10sp"
+        android:background="#EEEEEE" android:padding="4dp" android:maxLines="14" android:minLines="6"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
+
+    <TextView android:id="@+id/status" android:textSize="14sp"
+        android:layout_width="match_parent" android:layout_height="wrap_content"/>
+
+    <Button android:id="@+id/btnPerm" android:text="Cấp quyền Truy cập thông báo"
+        android:layout_width="match_parent" android:layout_height="wrap_content"/>
+
+    <TextView android:text="GIẢ LẬP DI CHUYỂN (mock GPS)" android:textStyle="bold" android:paddingTop="10dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <EditText android:id="@+id/edStart" android:hint="Điểm đi lat,lng (trống = vị trí hiện tại)" android:inputType="text"
+        android:textSize="13sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <EditText android:id="@+id/edDest" android:hint="Điểm đến lat,lng" android:text="10.7725,106.6980" android:inputType="text"
+        android:textSize="13sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content">
+        <EditText android:id="@+id/edSpeed" android:hint="km/h" android:text="30" android:inputType="number"
+            android:textSize="13sp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"/>
+        <Button android:id="@+id/btnSim" android:text="Chạy giả lập"
+            android:layout_width="0dp" android:layout_weight="2" android:layout_height="wrap_content"/>
+        <Button android:id="@+id/btnMaps" android:text="Mở Maps"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"/>
+    </LinearLayout>
+    <TextView android:id="@+id/simStatus" android:textSize="12sp" android:typeface="monospace"
+        android:layout_width="match_parent" android:layout_height="wrap_content"/>
+
+    <TextView android:text="DỮ LIỆU ĐÃ PARSE" android:textStyle="bold" android:paddingTop="8dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/parsed" android:typeface="monospace" android:textSize="15sp"
+        android:layout_width="match_parent" android:layout_height="wrap_content"/>
+
+    <ImageView android:id="@+id/icon" android:layout_width="96dp" android:layout_height="96dp"
+        android:background="#DDDDDD" android:layout_marginTop="6dp"/>
+
+    <TextView android:text="RAW (sự kiện mới nhất)" android:textStyle="bold" android:paddingTop="8dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/raw" android:typeface="monospace" android:textSize="11sp"
+        android:layout_width="match_parent" android:layout_height="wrap_content"/>
+
+    <TextView android:id="@+id/files" android:textSize="11sp" android:paddingTop="8dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content"/>
+</LinearLayout>
+</ScrollView>

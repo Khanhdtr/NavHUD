@@ -1,0 +1,28 @@
+# Toolchain and third-party sources, fetched by scripts/setup_tools.sh (about 1.5 GB)
+/tools/
+
+# Build output
+/firmware/build*/
+/firmware/port/nrf51/build/
+/android-logger/build/
+/android-logger/app/build/
+/android-logger/.gradle/
+/android-logger/.kotlin/
+/android-logger/local.properties
+*.apk
+*.o
+*.su
+
+# Raw notification dumps pulled from a phone (large, may contain personal data)
+/logs-sample/logs/raw_*.log
+
+# Python
+__pycache__/
+*.pyc
+
+# OS and editors
+.DS_Store
+.idea/
+*.iml
+.vscode/
+.claude/
