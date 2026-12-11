@@ -1,184 +1,269 @@
 package com.navhud.mapslogger
 
-import android.app.Activity
-import android.content.Intent
-import android.os.Bundle
-import android.provider.Settings
-import android.widget.Button
-import android.widget.ImageView
-import android.widget.TextView
-import android.widget.EditText
-import android.net.Uri
 import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.NotificationManager
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
-import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.View
+import android.widget.Switch
+import android.widget.TextView
 
-class MainActivity : Activity(), LocationListener {
-    private lateinit var status: TextView
-    private lateinit var parsed: TextView
-    private lateinit var raw: TextView
-    private lateinit var files: TextView
-    private lateinit var icon: ImageView
-    private lateinit var log: LogWriter
-    private lateinit var simStatus: TextView
-    private lateinit var btnSim: Button
+/**
+ * Màn hình chính: một công tắc bật tắt, tình trạng kết nối thiết bị và phiên bản.
+ * Lần mở đầu tiên (và mỗi lần gạt bật mà còn thiếu quyền) app lần lượt xin các quyền cần thiết.
+ */
+class MainActivity : Activity() {
+    private lateinit var sw: Switch
+    private lateinit var swSub: TextView
+    private lateinit var vDevice: TextView
+    private lateinit var vRun: TextView
+    private lateinit var vFw: TextView
+    private val ui = Handler(Looper.getMainLooper())
+    private val prefs by lazy { getSharedPreferences("hud", Context.MODE_PRIVATE) }
+
+    private var rendering = false        // đang tự đặt lại công tắc, không phải người dùng gạt
+    private var setupActive = false      // đang đi qua chuỗi xin quyền
+    private var wantEnable = false       // người dùng vừa gạt bật, chờ xin quyền xong sẽ bật
+    private var askedRuntime = false
+    private var askedListener = false
+    private var awayForSetup = false     // vừa mở một màn hình cài đặt, quay lại thì đi tiếp
+    private var dialog: AlertDialog? = null
+
+    private val tick = object : Runnable {
+        override fun run() { renderRun(); ui.postDelayed(this, 1000) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-        status = findViewById(R.id.status)
-        parsed = findViewById(R.id.parsed)
-        raw = findViewById(R.id.raw)
-        files = findViewById(R.id.files)
-        icon = findViewById(R.id.icon)
-        log = LogWriter(this)
-        findViewById<Button>(R.id.btnPerm).setOnClickListener {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
-        simStatus = findViewById(R.id.simStatus)
-        btnSim = findViewById(R.id.btnSim)
-        btnSim.setOnClickListener {
-            val i = Intent(this, MockRouteService::class.java)
-            if (MockRouteService.running) {
-                i.action = MockRouteService.ACTION_STOP
-            } else {
-                i.action = MockRouteService.ACTION_START
-                i.putExtra(MockRouteService.EXTRA_START, findViewById<EditText>(R.id.edStart).text.toString())
-                i.putExtra(MockRouteService.EXTRA_DEST, findViewById<EditText>(R.id.edDest).text.toString())
-                i.putExtra(MockRouteService.EXTRA_SPEED, findViewById<EditText>(R.id.edSpeed).text.toString().toIntOrNull() ?: 30)
-            }
-            startForegroundService(i)
-        }
-        findViewById<Button>(R.id.btnHud).setOnClickListener { toggleHud("ble") }
-        findViewById<Button>(R.id.btnHudSim).setOnClickListener { toggleHud("tcp") }
-        findViewById<Button>(R.id.btnPing).setOnClickListener {
-            hudAction(HudService.ACTION_PING) { putExtra("text", "Xin chào HUD ${++pingNo}") }
-        }
-        val tests = intArrayOf(R.id.btnT0, R.id.btnT1, R.id.btnT2, R.id.btnT3, R.id.btnT4, R.id.btnT5)
-        for ((mode, id) in tests.withIndex())
-            findViewById<Button>(id).setOnClickListener { hudAction(HudService.ACTION_TEST) { putExtra("mode", mode) } }
-        findViewById<Button>(R.id.btnMaps).setOnClickListener {
-            val d = findViewById<EditText>(R.id.edDest).text.toString().replace(" ", "")
-            val i = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$d&mode=l"))
-            i.setPackage("com.google.android.apps.maps")
-            startActivity(i)
-        }
-    }
+        sw = findViewById(R.id.sw)
+        swSub = findViewById(R.id.swSub)
+        vDevice = findViewById(R.id.vDevice)
+        vRun = findViewById(R.id.vRun)
+        vFw = findViewById(R.id.vFw)
+        findViewById<TextView>(R.id.vApp).text = appVersion()
+        findViewById<View>(R.id.rowSwitch).setOnClickListener { sw.toggle() }
+        sw.setOnCheckedChangeListener { _, on -> if (!rendering) onUserToggle(on) }
 
-    private var pingNo = 0
-
-    private fun hudAction(action: String, fill: Intent.() -> Unit = {}) {
-        if (!HudService.running) return
-        startForegroundService(Intent(this, HudService::class.java).setAction(action).apply(fill))
-    }
-
-    private fun toggleHud(kind: String) {
-        if (HudService.running && HudService.transportName == kind) {
-            startService(Intent(this, HudService::class.java).setAction(HudService.ACTION_STOP))
-            return
-        }
-        if (kind == "ble" && android.os.Build.VERSION.SDK_INT >= 31) {
-            val need = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-            if (need.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
-                requestPermissions(need, 2)
-                return
-            }
-        }
-        startForegroundService(Intent(this, HudService::class.java).setAction(HudService.ACTION_START).putExtra("transport", kind))
-    }
-
-    private fun renderHud() {
-        val run = HudService.running
-        findViewById<TextView>(R.id.hudStatus).text =
-            if (!run) "Chưa chạy" else "${if (HudService.ready) "ĐÃ NỐI" else "chưa nối"} · ${HudService.status}"
-        findViewById<Button>(R.id.btnHud).text = if (run && HudService.transportName == "ble") "Ngắt HUD" else "Kết nối HUD"
-        findViewById<Button>(R.id.btnHudSim).text = if (run && HudService.transportName == "tcp") "Ngắt giả lập" else "Nối giả lập"
-        findViewById<TextView>(R.id.hudLog).text = HudService.logText()
-    }
-
-    override fun onLocationChanged(loc: Location) {
-        val kmh = if (loc.hasSpeed()) Math.round(loc.speed * 3.6f) else -1
-        findViewById<TextView>(R.id.bSpeed).text = if (kmh >= 0) "$kmh km/h" else "-- km/h"
-    }
-
-    @Suppress("MissingPermission")
-    private fun startSpeed() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 1)
-            return
-        }
-        val lm = getSystemService(LOCATION_SERVICE) as LocationManager
-        try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0f, this) } catch (_: Throwable) {}
-        try { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1000, 0f, this) } catch (_: Throwable) {}
-    }
-
-    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
-        if (code == 1 && res.isNotEmpty() && res[0] == PackageManager.PERMISSION_GRANTED) startSpeed()
-        if (code == 2 && res.isNotEmpty() && res.all { it == PackageManager.PERMISSION_GRANTED }) toggleHud("ble")
+        if (!prefs.getBoolean("onboarded", false)) startSetup(enableAfter = false)
     }
 
     override fun onResume() {
         super.onResume()
-        startSpeed()
-        NavState.observe { render() }
-        MockRouteService.onStatus = { renderSim() }
-        HudService.onChange = { renderHud() }
+        HudService.onChange = { render() }
+        if (HudService.isEnabled(this) && !setupActive) {
+            if (missingRequired().isNotEmpty() || !listenerGranted()) HudService.stop(this)   // quyền đã bị thu: gạt về tắt
+            else if (!HudService.running) HudService.start(this)       // dịch vụ đã bị hệ thống dừng: chạy lại
+        }
+        if (awayForSetup) { awayForSetup = false; continueSetup() }
         render()
+        ui.post(tick)
     }
 
     override fun onPause() {
-        NavState.observe(null)
-        MockRouteService.onStatus = null
         HudService.onChange = null
-        (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(this)
+        ui.removeCallbacks(tick)
         super.onPause()
     }
 
-    private fun permissionGranted(): Boolean {
-        val s = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
-        return s.contains(packageName)
+    override fun onDestroy() {
+        dialog?.dismiss()
+        super.onDestroy()
     }
 
-    private fun renderSim() {
-        simStatus.text = "Giả lập: ${MockRouteService.status}"
-        btnSim.text = if (MockRouteService.running) "Dừng giả lập" else "Chạy giả lập"
+    /* ---------------------------------------------------------------- hiển thị */
+
+    private fun appVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    } catch (_: Throwable) { "?" } + if (DevHooks.DEBUG) " (debug)" else ""
+
+    private fun render() {
+        val on = HudService.isEnabled(this) || wantEnable
+        if (sw.isChecked != on) { rendering = true; sw.isChecked = on; rendering = false }
+        val run = HudService.running
+        swSub.text = when {
+            !run -> "Đang tắt"
+            HudService.ready -> "Đã kết nối thiết bị"
+            else -> "Đang chờ thiết bị"
+        }
+        vDevice.text = when {
+            !run -> "Chưa kết nối"
+            HudService.status.isBlank() -> "Đang khởi động"
+            else -> HudService.status.replaceFirstChar { it.uppercase() }
+        }
+        vFw.text = if (run && HudService.ready && HudService.firmware.isNotEmpty()) HudService.firmware else "Chưa rõ"
+        renderRun()
     }
 
-    private fun renderBanner() {
-        val bDist = findViewById<TextView>(R.id.bDist)
-        val bRoad = findViewById<TextView>(R.id.bRoad)
-        val bDesc = findViewById<TextView>(R.id.bRoadDesc)
-        val bEta = findViewById<TextView>(R.id.bEta)
-        val bIcon = findViewById<ImageView>(R.id.bIcon)
-        if (NavState.active) {
-            bDist.text = NavState.dist
-            bRoad.text = NavState.road
-            bDesc.text = NavState.roadDesc
-            bEta.text = listOf(NavState.ete, NavState.totalDist, NavState.eta).filter { it.isNotBlank() }.joinToString("  ·  ")
-            bIcon.setImageBitmap(NavState.icon)
-        } else {
-            bDist.text = ""
-            bRoad.text = "Google Maps chưa chỉ đường"
-            bDesc.text = ""
-            bEta.text = ""
-            bIcon.setImageBitmap(null)
+    private fun renderRun() {
+        vRun.text = if (HudService.running) {
+            val s = (SystemClock.elapsedRealtime() - HudService.startedAt) / 1000
+            "Đang chạy · %02d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60)
+        } else "Đang tắt"
+    }
+
+    /* ---------------------------------------------------------------- bật tắt */
+
+    private fun onUserToggle(on: Boolean) {
+        if (on) startSetup(enableAfter = true)
+        else {
+            wantEnable = false
+            setupActive = false
+            HudService.stop(this)
+            render()
         }
     }
 
-    private fun render() {
-        renderBanner()
-        renderSim()
-        renderHud()
-        val perm = permissionGranted()
-        status.text = "Quyền truy cập thông báo: ${if (perm) "ĐÃ CẤP" else "CHƯA CẤP"}\n" +
-            "Listener: ${if (NavState.listenerConnected) "đang nối" else "chưa nối"}   " +
-            "Sự kiện nhận: ${NavState.eventCount}\n" +
-            "Mở Google Maps, bấm Bắt đầu chỉ đường, quay lại đây xem."
-        parsed.text = NavState.parsedText
-        raw.text = NavState.rawText
-        icon.setImageBitmap(NavState.icon)
-        files.text = log.describe()
+    /** Bật dịch vụ nếu đã đủ các quyền bắt buộc, không thì nói rõ còn thiếu gì. */
+    private fun enable() {
+        val miss = missingRequired()
+        if (miss.isNotEmpty()) {
+            ask("Thiếu quyền Bluetooth",
+                "NavHUD cần quyền Thiết bị ở gần để tìm và kết nối với thiết bị. Hãy cấp quyền trong phần cài đặt của app.",
+                "Mở cài đặt") { openAppSettings() }
+            render(); return
+        }
+        if (!listenerGranted()) {
+            ask("Thiếu quyền đọc thông báo",
+                "NavHUD lấy chỉ dẫn đường đi từ thông báo của Google Maps. Hãy bật NavHUD trong danh sách quyền truy cập thông báo.",
+                "Mở cài đặt") { openListenerSettings() }
+            render(); return
+        }
+        requestBluetoothOn()
+        HudService.start(this)
+        render()
+    }
+
+    @Suppress("MissingPermission")
+    private fun requestBluetoothOn() {
+        try {
+            val a = (getSystemService(BLUETOOTH_SERVICE) as BluetoothManager).adapter ?: return
+            if (!a.isEnabled) startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+        } catch (_: Throwable) {}     // không bật hộ được thì dịch vụ vẫn chờ tới khi Bluetooth được bật
+    }
+
+    /* ---------------------------------------------------------------- xin quyền */
+
+    private fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    /** Mọi quyền hệ thống hỏi bằng hộp thoại. */
+    private fun runtimeWanted(): List<String> = buildList {
+        if (Build.VERSION.SDK_INT >= 31) { add(Manifest.permission.BLUETOOTH_SCAN); add(Manifest.permission.BLUETOOTH_CONNECT) }
+        add(Manifest.permission.ACCESS_FINE_LOCATION)        // tốc độ GPS; máy trước Android 12 còn cần để quét Bluetooth
+        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)   // hiện trạng thái chạy nền
+    }
+
+    /** Quyền thiếu thì không thể kết nối. */
+    private fun missingRequired(): List<String> =
+        (if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+         else listOf(Manifest.permission.ACCESS_FINE_LOCATION)).filterNot { granted(it) }
+
+    private fun listenerGranted(): Boolean {
+        val cn = ComponentName(this, MapsNotificationListener::class.java)
+        if (Build.VERSION.SDK_INT >= 27)
+            return (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).isNotificationListenerAccessGranted(cn)
+        val s = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
+        return s.split(":").any { it == cn.flattenToString() }
+    }
+
+    private fun batteryExempt(): Boolean =
+        (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
+
+    private fun startSetup(enableAfter: Boolean) {
+        wantEnable = enableAfter
+        setupActive = true
+        askedRuntime = false
+        askedListener = false
+        continueSetup()
+    }
+
+    /** Đi bước xin quyền kế tiếp. Mỗi bước chỉ hỏi một lần trong một lượt. */
+    private fun continueSetup() {
+        if (!setupActive) return
+        val miss = runtimeWanted().filterNot { granted(it) }
+        if (miss.isNotEmpty() && !askedRuntime) {
+            askedRuntime = true
+            requestPermissions(miss.toTypedArray(), 1)
+            return
+        }
+        if (!listenerGranted() && !askedListener) {
+            askedListener = true
+            ask("Quyền đọc thông báo",
+                "NavHUD lấy chỉ dẫn đường đi từ thông báo của Google Maps. Ở màn hình tiếp theo, hãy bật NavHUD trong danh sách.",
+                "Mở cài đặt", onSkip = { continueSetup() }) { awayForSetup = true; openListenerSettings() }
+            return
+        }
+        if (!batteryExempt() && !prefs.getBoolean("battery_asked", false)) {
+            prefs.edit().putBoolean("battery_asked", true).apply()
+            ask("Chạy nền không bị ngắt",
+                "Để kết nối không bị hệ thống ngắt khi tắt màn hình, hãy cho phép NavHUD chạy nền không giới hạn pin.",
+                "Cho phép", onSkip = { continueSetup() }) { awayForSetup = true; openBatteryDialog() }
+            return
+        }
+        setupActive = false
+        prefs.edit().putBoolean("onboarded", true).apply()
+        if (wantEnable) { wantEnable = false; enable() } else render()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        if (code == 1) continueSetup()
+    }
+
+    private fun ask(title: String, msg: String, ok: String, onSkip: (() -> Unit)? = null, onOk: () -> Unit) {
+        dialog?.dismiss()
+        var acted = false
+        dialog = AlertDialog.Builder(this)
+            .setTitle(title).setMessage(msg)
+            .setPositiveButton(ok) { _, _ -> acted = true; onOk() }
+            .setNegativeButton("Để sau") { _, _ -> acted = true; cancelPending(onSkip) }
+            .setOnDismissListener { if (!acted) cancelPending(onSkip) }
+            .show()
+    }
+
+    /** Người dùng bỏ qua một bước: đi tiếp nếu đang trong chuỗi xin quyền, không thì gạt công tắc về tắt. */
+    private fun cancelPending(onSkip: (() -> Unit)?) {
+        if (onSkip != null) onSkip() else { wantEnable = false; render() }
+    }
+
+    private fun openListenerSettings() {
+        val cn = ComponentName(this, MapsNotificationListener::class.java)
+        if (Build.VERSION.SDK_INT >= 30) try {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, cn.flattenToString()))
+            return
+        } catch (_: Throwable) {}
+        try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        catch (_: Throwable) { openAppSettings() }
+    }
+
+    @Suppress("BatteryLife")
+    private fun openBatteryDialog() {
+        try {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        } catch (_: Throwable) {
+            try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            catch (_: Throwable) { awayForSetup = false; continueSetup() }
+        }
+    }
+
+    private fun openAppSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        } catch (_: Throwable) {}
     }
 }

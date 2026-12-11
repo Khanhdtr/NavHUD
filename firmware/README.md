@@ -45,7 +45,11 @@ Nối điện thoại thật với bộ giả lập qua cáp USB:
     adb reverse tcp:47800 tcp:47800
     ../tools/venv/bin/python sim/bridge.py
 
-Trong app bấm "Nối giả lập". Màn hình OLED ảo được lưu liên tục vào `build/live.png`.
+Với bản debug của app (từ 2.0.0), chuyển app sang kênh giả lập:
+
+    adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a start --es transport tcp
+
+Màn hình OLED ảo được lưu liên tục vào `build/live.png`.
 
 ## Biên dịch và nạp cho chip
 
@@ -75,10 +79,11 @@ trên 8,2 KB còn lại sau SoftDevice (chip 16 KB RAM).
 
 1. `make info`: cần chip 256 KB flash, từ 16 KB RAM, đời 3.
 2. `make flash`. Điện thoại quét Bluetooth phải thấy thiết bị tên `NavHUD`.
-3. Trong app bấm "Kết nối HUD", rồi "Gửi thử": khung log phải hiện dòng HUD gửi lại đúng nội dung.
-   Dòng HELLO cho biết lý do khởi động, lỗi lần trước, tình trạng màn hình, ngăn xếp còn dư.
-4. Các nút "Thử màn": sáng toàn bộ (điểm chết), lưu ảnh, khung viền (lệch cột), chữ (font), tốc độ (khung/giây).
-5. Mở Google Maps chỉ đường: OLED phải hiện đúng như banner trong app.
+3. Trong app gạt công tắc bật: dòng Thiết bị phải báo đã kết nối và hiện phiên bản firmware.
+   Với bản debug, gửi lệnh `ping` qua adb (xem `../android-logger/README.md`): logcat thẻ `HudService` phải hiện
+   dòng HUD gửi lại đúng nội dung. Dòng HELLO cho biết lý do khởi động, lỗi lần trước, tình trạng màn hình, ngăn xếp còn dư.
+4. Lệnh `test` qua adb với chế độ 1 đến 5: sáng toàn bộ (điểm chết), lưu ảnh, khung viền (lệch cột), chữ (font), tốc độ (khung/giây).
+5. Mở Google Maps chỉ đường: OLED phải hiện đúng chỉ dẫn như thông báo của Google Maps.
 6. Chạy lâu: rút nguồn OLED rồi cắm lại, đi ra xa rồi quay lại, tắt bật Bluetooth điện thoại.
    Sau mỗi lần HUD phải tự hồi phục; dòng HELLO không được báo watchdog hay hardfault.
 

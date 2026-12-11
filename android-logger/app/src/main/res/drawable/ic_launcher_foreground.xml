@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mũi tên rẽ phải, nằm trong vùng an toàn 66dp của biểu tượng thích ứng -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M42,78 L42,56 Q42,44 54,44 L68,44"
+        android:strokeColor="#FFFFFF" android:strokeWidth="9"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M64,29 L82,44 L64,59 Z" android:fillColor="#FFFFFF" />
+</vector>

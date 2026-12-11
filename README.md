@@ -39,7 +39,7 @@ The app shows the same data in a banner, so the two can be compared side by side
 <p align="center">
   <img src="docs/images/app_vs_oled.png" width="360" alt="Android app banner above the simulated OLED showing the same turn">
 </p>
-<p align="center"><sub>Top: the Android app with its debug log. Bottom: what the OLED shows at the same moment.</sub></p>
+<p align="center"><sub>Top: version 1 of the Android app with its debug log. Bottom: what the OLED shows at the same moment.</sub></p>
 
 Built-in display tests, started from the app, check the panel for stuck pixels, image retention, alignment, Vietnamese glyphs and refresh rate:
 
@@ -88,7 +88,7 @@ Pins, display controller, rotation and clock source are set in [firmware/port/nr
 | [firmware/sim](firmware/sim) | Python test scenarios, screenshot generator, phone to simulator bridge |
 | [firmware/tests](firmware/tests) | Unit tests for the protocol and data model |
 | [firmware/fonts](firmware/fonts) | Font sources and the generator script |
-| [android-logger](android-logger) | Android app: Google Maps notification reader, HUD link, debug screen |
+| [android-logger](android-logger) | Android app: Google Maps notification reader and background link to the display |
 | [logs-sample](logs-sample) | A recorded Google Maps session used by the tests |
 | [scripts](scripts) | Tool setup |
 
@@ -111,7 +111,11 @@ Drive the simulator from a real phone over USB:
     adb reverse tcp:47800 tcp:47800
     ../tools/venv/bin/python sim/bridge.py
 
-then press the simulator button in the app and start navigating in Google Maps. The current screen is written to `firmware/build/live.png`.
+then, with the debug build of the app installed, point it at the simulator and start navigating in Google Maps:
+
+    adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a start --es transport tcp
+
+The current screen is written to `firmware/build/live.png`.
 
 Flash a board:
 

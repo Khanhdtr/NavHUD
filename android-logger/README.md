@@ -1,63 +1,91 @@
-# Maps Logger
+# NavHUD cho Android
 
-App Android tối giản: nghe notification dẫn đường của Google Maps, ghi log và hiển thị giá trị.
+App đọc chỉ dẫn đường đi từ thông báo của Google Maps và gửi sang thiết bị NavHUD qua Bluetooth LE.
+
+Phiên bản hiện tại: 2.0.0. Lịch sử thay đổi ở [CHANGELOG.md](CHANGELOG.md).
+Bản 1.x (Maps Logger, có màn hình log và các nút thử) nằm ở nhãn `app-v1.0.0`.
+
+## Cách dùng
+
+<img src="../docs/images/app_v2.png" width="300" alt="Màn hình chính của NavHUD">
+
+Màn hình chính chỉ có một công tắc.
+
+- Gạt bật: app chạy nền, tìm thiết bị NavHUD và giữ kết nối, kể cả khi đã đóng app hoặc tắt màn hình.
+  Thanh thông báo hiện "NavHUD đang bật" kèm tình trạng kết nối, thời gian đã chạy và nút Tắt.
+- Gạt tắt: ngắt kết nối và dừng chạy nền. Mặc định sau khi cài là tắt.
+- Bên dưới công tắc: tình trạng kết nối thiết bị, thời gian chạy nền, phiên bản firmware của thiết bị, phiên bản app.
+
+Công tắc nhớ vị trí. Nếu hệ thống dừng app lúc đang bật, dịch vụ tự chạy lại; nếu không tự chạy lại được
+thì lần mở app kế tiếp sẽ chạy lại.
+
+## Quyền
+
+Lần mở đầu tiên app lần lượt xin:
+
+| Quyền | Dùng để | Bắt buộc |
+| --- | --- | --- |
+| Thiết bị ở gần (Bluetooth) | Tìm và kết nối thiết bị | Có |
+| Truy cập thông báo | Đọc chỉ dẫn của Google Maps | Có |
+| Vị trí | Lấy tốc độ từ GPS. Máy trước Android 12 còn cần để quét Bluetooth | Không, thiếu thì không có tốc độ |
+| Thông báo | Hiện trạng thái chạy nền | Không |
+| Bỏ tối ưu hoá pin | Không bị ngắt khi tắt màn hình | Không, nhưng nên cấp |
+
+Thiếu quyền bắt buộc thì gạt công tắc sẽ hỏi lại và dẫn tới đúng trang cài đặt.
+
+Lưu ý khi cài bằng tệp apk (không qua adb) trên Android 13 trở lên: mục "Truy cập thông báo" có thể bị khoá mờ.
+Vào Thông tin ứng dụng của NavHUD, mở menu ba chấm, chọn "Cho phép cài đặt bị hạn chế", rồi bật lại.
+
+Trên máy Xiaomi (HyperOS) cần tự cấp thêm trong phần cài đặt của máy: Tự khởi chạy, và Tiết kiệm pin đặt là Không hạn chế.
+
+## Điều kiện phía Google Maps
+
+- Google Maps phải được phép hiện thông báo. Nếu tắt, chỉ dẫn không ra tới hệ thống và app không nhận gì.
+- Google Maps không được hạn chế hoạt động nền, nếu không thông báo chỉ đường bị gỡ khoảng 60 giây sau khi Maps xuống nền.
+- Đang chỉ đường thật (đã bấm Bắt đầu), không phải chỉ xem lộ trình.
 
 ## Build và cài
 
     export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-    ./gradlew :app:assembleDebug
-    adb install -r app/build/outputs/apk/debug/app-debug.apk
-    adb shell cmd notification allow_listener com.navhud.mapslogger/com.navhud.mapslogger.MapsNotificationListener
+    ./gradlew :app:assembleRelease :app:assembleDebug
 
-## Điều kiện bắt buộc trên máy
+| Bản | Tệp | Dùng khi |
+| --- | --- | --- |
+| release | `app/build/outputs/apk/release/app-release.apk` | Dùng hằng ngày |
+| debug | `app/build/outputs/apk/debug/app-debug.apk` | Phát triển: có thêm kênh nối bộ giả lập và điều khiển qua adb |
 
-- Google Maps phải được phép hiện thông báo (Cài đặt > Ứng dụng > Maps > Thông báo > Hiện thông báo). Nếu tắt, notification dẫn đường không ra tới hệ thống và app không nhận gì.
-- Google Maps KHÔNG được hạn chế hoạt động nền (Cài đặt > Ứng dụng > Maps > Pin > Không hạn chế).
-  Nếu bị hạn chế, ngay khi Maps xuống nền Android rút foreground service, khoảng 60 giây sau
-  notification bị gỡ dù Maps vẫn dẫn đường. Kiểm tra: `adb shell appops get com.google.android.apps.maps RUN_ANY_IN_BACKGROUND`
-  phải là allow. Sửa nhanh: `adb shell appops set com.google.android.apps.maps RUN_ANY_IN_BACKGROUND allow`.
-- Đang chỉ đường thật (đã bấm Bắt đầu), không phải chỉ xem lộ trình.
+Hai bản cùng tên gói `com.navhud.mapslogger` và cùng ký bằng khoá debug của máy build, nên cài đè lên nhau
+và đè lên bản 1.x được. Cài qua adb:
 
-## File log trên máy
+    adb install -r app/build/outputs/apk/release/app-release.apk
 
-    /sdcard/Android/data/com.navhud.mapslogger/files/logs/
-      raw_YYYYMMDD.log      toàn bộ notification Maps: id, flags, channel, mọi extras, ảnh icon dạng ASCII
-      parsed_YYYYMMDD.jsonl mỗi dòng một JSON: distToNext, road, roadDesc, ete, totalDist, eta, iconHash
-      icons/<hash>.png      icon mũi tên 64x64
+Yêu cầu: Android 8.0 trở lên. Đã thử trên Android 12 (máy thật) và Android 15 (máy ảo).
 
-Kéo về máy tính:
+## Công cụ của bản debug
 
-    adb pull /sdcard/Android/data/com.navhud.mapslogger/files/logs ./logs-sample
+Bản debug mở dịch vụ cho adb và ghi log ra logcat (thẻ `HudService`, `HudBle`). Bản release không có các thứ này.
 
-## Giả lập di chuyển (mock GPS)
+Nối bộ giả lập firmware trên máy tính qua cáp USB (xem [../firmware/README.md](../firmware/README.md)):
 
-Cấp quyền một lần:
+    adb reverse tcp:47800 tcp:47800
+    adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a start --es transport tcp
 
-    adb shell appops set com.navhud.mapslogger android:mock_location allow
-    adb shell pm grant com.navhud.mapslogger android.permission.ACCESS_FINE_LOCATION
+Thử thiết bị:
 
-Trong app: nhập điểm đến lat,lng (điểm đi để trống sẽ lấy vị trí hiện tại), chọn km/h, bấm "Chạy giả lập",
-rồi bấm "Mở Maps" để Google Maps chỉ đường tới cùng điểm đến. Tuyến đường lấy từ máy chủ OSRM công cộng
-(cần mạng). Bấm "Dừng giả lập" để trả lại GPS thật.
-
-Quan sát thực tế: Google Maps đăng lại notification khoảng mỗi giây kể cả khi nội dung không đổi,
-nên phía HUD cần so sánh với lần trước để bỏ trùng.
-
-## Kết nối HUD
-
-Khu "HUD" trong app:
-
-- "Kết nối HUD": tìm thiết bị Bluetooth tên NavHUD và giữ kết nối bằng dịch vụ chạy nền. Mất sóng thì tự nối lại.
-- "Nối giả lập": khi chưa có mạch, nối tới bộ giả lập firmware trên máy tính qua cáp USB
-  (xem `../firmware/README.md`).
-- "Gửi thử": gửi một câu lên HUD, HUD gửi ngược lại, kết quả hiện trong khung log.
-- "Thử màn": các chế độ thử OLED.
-- Khung log xám là khung tạm cho giai đoạn thử nghiệm.
-
-Điều khiển bằng adb khi cần tự động hoá:
-
-    adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a start --es transport ble
     adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a ping --es text xin_chao
     adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a test --ei mode 4
-    adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a stop
+    adb shell am startservice -n com.navhud.mapslogger/.HudService -a stop
 
+Chế độ thử màn hình: 0 thoát, 1 sáng toàn bộ, 2 lưu ảnh, 3 khung viền, 4 chữ, 5 tốc độ vẽ.
+
+## Cấu trúc mã
+
+| Tệp | Vai trò |
+| --- | --- |
+| `MainActivity.kt` | Công tắc, hiển thị trạng thái, chuỗi xin quyền |
+| `HudService.kt` | Dịch vụ chạy nền: bắt tay với thiết bị, gửi chỉ dẫn, thông báo trạng thái |
+| `HudTransport.kt` | Kênh Bluetooth LE (Nordic UART Service) |
+| `HudProto.kt` | Giao thức, phải khớp với `firmware/core/hud_proto.h` |
+| `MapsNotificationListener.kt` | Đọc và tách thông báo chỉ đường của Google Maps |
+| `NavState.kt` | Chỉ dẫn mới nhất, dùng chung giữa hai dịch vụ |
+| `src/debug`, `src/release` | `DevHooks`: công cụ thử nghiệm ở bản debug, rỗng ở bản release |

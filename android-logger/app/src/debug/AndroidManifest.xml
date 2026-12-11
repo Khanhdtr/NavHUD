@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chỉ áp dụng cho bản debug: cho phép điều khiển dịch vụ qua adb và nối bộ giả lập trên máy tính. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application>
+        <service
+            android:name=".HudService"
+            android:exported="true"
+            tools:replace="android:exported" />
+    </application>
+</manifest>

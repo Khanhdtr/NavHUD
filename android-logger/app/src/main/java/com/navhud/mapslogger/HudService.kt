@@ -4,7 +4,9 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -17,14 +19,12 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.service.notification.NotificationListenerService
 import android.util.Log
-import java.text.SimpleDateFormat
-import java.util.ArrayDeque
-import java.util.Date
-import java.util.Locale
 
 /**
- * Giữ kết nối với HUD khi app chạy nền và đẩy dữ liệu chỉ đường sang HUD.
+ * Dịch vụ chạy nền, bật tắt bằng công tắc ở màn hình chính (giống công tắc VPN).
+ * Khi bật: giữ kết nối với HUD và đẩy chỉ dẫn của Google Maps sang HUD, kể cả khi đã đóng app.
  *
  * Trình tự bắt tay mỗi lần nối được:
  *   1. app gửi HELLO_REQ, HUD trả HELLO (phiên bản, lý do khởi động, tình trạng màn hình)
@@ -36,36 +36,56 @@ import java.util.Locale
 class HudService : Service(), LocationListener, HudTransport.Callbacks {
 
     companion object {
-        const val ACTION_START = "start"       // extra "transport": "ble" (mặc định) hoặc "tcp"
+        const val ACTION_START = "start"
         const val ACTION_STOP = "stop"
+        // Các lệnh dưới đây chỉ gọi được qua adb ở bản debug (dịch vụ không mở ra ngoài ở bản release)
         const val ACTION_PING = "ping"         // extra "text"
         const val ACTION_TEST = "test"         // extra "mode" 0..5
         const val ACTION_CONTRAST = "contrast" // extra "value" 0..255
         private const val TAG = "HudService"
+        private const val PREFS = "hud"
+        private const val CHANNEL = "hud_state"
+        private const val NOTIF_ID = 3
         private const val RESEND_MS = 5000L
         private const val SPEED_STALE_MS = 5000L
 
         @Volatile var running = false
-        @Volatile var ready = false
-        @Volatile var status = "chưa chạy"
-        @Volatile var transportName = ""
+        @Volatile var ready = false           // đã nối và bắt tay xong với HUD
+        @Volatile var status = ""             // mô tả ngắn tình trạng kết nối
+        @Volatile var firmware = ""           // phiên bản firmware HUD báo về, rỗng nếu chưa biết
+        @Volatile var startedAt = 0L          // SystemClock.elapsedRealtime() lúc bật
         var onChange: (() -> Unit)? = null
 
-        // Khung log tạm để theo dõi giai đoạn thử nghiệm (sẽ bỏ khi hoàn thiện)
-        private val lines = ArrayDeque<String>()
-        private val fmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
         private val main = Handler(Looper.getMainLooper())
 
-        fun log(s: String) {
-            Log.i(TAG, s)
-            synchronized(lines) {
-                lines.addLast("${fmt.format(Date())}  $s")
-                while (lines.size > 60) lines.removeFirst()
-            }
-            main.post { onChange?.invoke() }
+        /** Người dùng đang để công tắc ở vị trí bật (còn nhớ qua các lần mở app). */
+        fun isEnabled(ctx: Context): Boolean =
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false)
+
+        fun setEnabled(ctx: Context, on: Boolean) {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enabled", on).apply()
         }
 
-        fun logText(): String = synchronized(lines) { lines.toList().asReversed().joinToString("\n") }
+        /** Bật. Chỉ gọi khi app đang hiện trên màn hình và đã đủ quyền. */
+        fun start(ctx: Context) {
+            setEnabled(ctx, true)
+            ctx.startForegroundService(
+                Intent(ctx, HudService::class.java).setAction(ACTION_START).putExtra("transport", "ble"))
+        }
+
+        fun stop(ctx: Context) {
+            setEnabled(ctx, false)
+            if (running) ctx.startService(Intent(ctx, HudService::class.java).setAction(ACTION_STOP))
+            else main.post { onChange?.invoke() }
+        }
+
+        /** Đã có các quyền mà thiếu thì không thể tìm và kết nối thiết bị. */
+        fun canUseBluetooth(ctx: Context): Boolean =
+            (if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+             else listOf(Manifest.permission.ACCESS_FINE_LOCATION))
+                .all { ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+        private fun log(s: String) = DevHooks.log(TAG, s)
     }
 
     private var transport: HudTransport? = null
@@ -80,8 +100,8 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
     private var iconSrc: android.graphics.Bitmap? = null
     private var iconHash: Long? = null
     private var pingAt = 0L
-    private var sentMsgs = 0
-    private var recvMsgs = 0
+    private var startedWall = 0L
+    private var shownText = ""
     private val navListener: () -> Unit = { pushState(false) }
 
     private val resend = object : Runnable {
@@ -97,72 +117,140 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         goForeground()      // mọi lệnh đều có thể tới khi dịch vụ chưa chạy
         when (intent?.action) {
-            ACTION_STOP -> { shutdown(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+            ACTION_STOP -> { setEnabled(this, false); shutdown() }
             ACTION_PING -> sendPing(intent.getStringExtra("text") ?: "xin chao HUD")
             ACTION_TEST -> sendTest(intent.getIntExtra("mode", 0))
             ACTION_CONTRAST -> sendMsg(HudProto.MSG_SETTINGS, byteArrayOf(intent.getIntExtra("value", 0xCF).toByte()))
             else -> {
-                // intent rỗng = hệ thống tự dựng lại dịch vụ sau khi bị dừng: dùng lại kênh lần trước
-                val prefs = getSharedPreferences("hud", Context.MODE_PRIVATE)
-                val kind = intent?.getStringExtra("transport") ?: prefs.getString("transport", "ble") ?: "ble"
-                prefs.edit().putString("transport", kind).apply()
-                startLink(kind)
+                // intent rỗng = hệ thống tự dựng lại dịch vụ sau khi bị dừng: chỉ chạy tiếp nếu công tắc còn bật
+                val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                if (intent != null || isEnabled(this)) {
+                    val kind = intent?.getStringExtra("transport") ?: prefs.getString("transport", "ble") ?: "ble"
+                    if (DevHooks.transport(kind, this) == null && !canUseBluetooth(this)) {
+                        // Quyền Bluetooth đã bị thu trong lúc chạy nền: tắt hẳn, lần mở app sau sẽ hỏi lại
+                        setEnabled(this, false)
+                        shutdown()
+                    } else {
+                        prefs.edit().putString("transport", kind).putBoolean("enabled", true).apply()
+                        startLink(kind)
+                    }
+                }
             }
         }
-        if (!running) {     // lệnh lẻ tới khi chưa bật kết nối: không giữ dịch vụ lại
+        if (!running) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
+            main.post { onChange?.invoke() }
             return START_NOT_STICKY
         }
         return START_STICKY
     }
 
     private fun startLink(kind: String) {
-        if (running && kind == transportName) return
+        if (running && kind == transportKind) return
         shutdown()
+        val dev = DevHooks.transport(kind, this)
+        transportKind = if (dev != null) kind else "ble"
+        transport = dev ?: BleTransport(this, this)
         running = true
-        transportName = kind
-        transport = if (kind == "tcp") TcpTransport(this) else BleTransport(this, this)
-        log("bắt đầu, kênh: ${if (kind == "tcp") "bộ giả lập qua USB" else "Bluetooth"}")
+        firmware = ""
+        startedAt = SystemClock.elapsedRealtime()
+        startedWall = System.currentTimeMillis()
+        status = "đang khởi động"
+        log("bắt đầu, kênh: $transportKind")
+        // Một số máy ngắt dịch vụ đọc thông báo khi dọn nền: yêu cầu hệ thống nối lại
+        if (!NavState.listenerConnected) try {
+            NotificationListenerService.requestRebind(ComponentName(this, MapsNotificationListener::class.java))
+        } catch (_: Throwable) {}
         transport?.start()
         NavState.addListener(navListener)
         startSpeed()
         main.postDelayed(resend, RESEND_MS)
+        changed()
     }
+
+    private var transportKind = ""
 
     private fun shutdown() {
         if (!running) return
         running = false
         ready = false
+        firmware = ""
         main.removeCallbacks(resend)
         NavState.removeListener(navListener)
         try { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(this) } catch (_: Throwable) {}
         transport?.stop()
         transport = null
-        status = "đã dừng"
+        status = ""
         log("đã dừng")
     }
 
     override fun onDestroy() {
         shutdown()
+        main.post { onChange?.invoke() }
         super.onDestroy()
     }
 
-    private fun goForeground() {
+    /* ---------------------------------------------------------------- thông báo trạng thái chạy nền */
+
+    private fun stateText(): String = when {
+        !running -> "Đang tắt"
+        ready -> "Đã kết nối thiết bị"
+        else -> status.replaceFirstChar { it.uppercase() }
+    }
+
+    private fun buildNotification(): Notification {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(NotificationChannel("hud", "Kết nối HUD", NotificationManager.IMPORTANCE_LOW))
-        val n = Notification.Builder(this, "hud")
-            .setContentTitle("NavHUD")
-            .setContentText("Đang giữ kết nối với màn hình HUD")
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Trạng thái NavHUD", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        val open = PendingIntent.getActivity(this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val off = PendingIntent.getService(this, 1,
+            Intent(this, HudService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        shownText = stateText()
+        val b = Notification.Builder(this, CHANNEL)
+            .setContentTitle("NavHUD đang bật")
+            .setContentText(shownText)
+            .setSmallIcon(R.drawable.ic_stat_hud)
+            .setColor(getColor(R.color.brand))
+            .setContentIntent(open)
             .setOngoing(true)
-            .build()
-        if (Build.VERSION.SDK_INT >= 29) {
-            var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
-                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            startForeground(3, n, type)
-        } else startForeground(3, n)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(Notification.Action.Builder(null, "Tắt", off).build())
+        if (running) b.setWhen(startedWall).setUsesChronometer(true).setShowWhen(true)
+        if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        return b.build()
+    }
+
+    private fun goForeground() {
+        val n = buildNotification()
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val base = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                val withLocation = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                try {
+                    startForeground(NOTIF_ID, n, if (withLocation) base or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else base)
+                } catch (e: RuntimeException) {
+                    // Hệ thống dựng lại dịch vụ lúc app ở nền thì không cho loại "vị trí": chạy tiếp không có tốc độ
+                    if (!withLocation) throw e
+                    startForeground(NOTIF_ID, n, base)
+                }
+            } else startForeground(NOTIF_ID, n)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "startForeground bị từ chối", e)
+        }
+    }
+
+    /** Báo cho màn hình chính và cập nhật dòng trạng thái trên thanh thông báo. */
+    private fun changed() {
+        if (running && stateText() != shownText) try {
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID, buildNotification())
+        } catch (_: Throwable) {}
+        main.post { onChange?.invoke() }
     }
 
     /* ---------------------------------------------------------------- tốc độ từ GPS */
@@ -180,10 +268,16 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
         pushState(false)
     }
 
+    // Máy đời cũ gọi các hàm này trực tiếp, thiếu thì dịch vụ bị lỗi
+    @Deprecated("Deprecated in Java")
+    override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+    override fun onProviderEnabled(provider: String) {}
+    override fun onProviderDisabled(provider: String) {}
+
     /* ---------------------------------------------------------------- kênh truyền gọi lại */
 
     override fun onStatus(text: String) {
-        if (text != status) { status = text; log(text) }
+        if (text != status) { status = text; log(text); changed() }
     }
 
     override fun onReady() {
@@ -193,21 +287,25 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
         lastNav = null; lastCleared = false; lastSpeed = -2
         sendMsg(HudProto.MSG_HELLO_REQ)
         pushState(true)
-        main.post { onChange?.invoke() }
+        changed()
     }
 
     override fun onLost() {
         if (ready) log("mất kết nối với HUD")
         ready = false
-        main.post { onChange?.invoke() }
+        firmware = ""
+        changed()
     }
 
     override fun onPacket(pkt: ByteArray) {
         val m = ra.feed(pkt) ?: return
-        recvMsgs++
         val p = m.second
         when (m.first) {
-            HudProto.MSG_HELLO -> log("← " + HudProto.describeHello(p))
+            HudProto.MSG_HELLO -> {
+                if (p.size >= 3) firmware = "${p[1].toInt() and 0xFF}.${p[2].toInt() and 0xFF}"
+                log("← " + HudProto.describeHello(p))
+                changed()
+            }
             HudProto.MSG_PONG -> {
                 val ms = SystemClock.elapsedRealtime() - pingAt
                 log("← HUD gửi lại ${p.size} byte sau $ms ms: \"${String(p, Charsets.UTF_8)}\"")
@@ -234,7 +332,6 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
         val t = transport ?: return
         if (!ready) return
         for (p in pk.packets(type, payload)) t.send(p)
-        sentMsgs++
     }
 
     private fun sendPing(text: String) {

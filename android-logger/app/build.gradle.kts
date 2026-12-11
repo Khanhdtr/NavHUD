@@ -11,11 +11,18 @@ android {
         applicationId = "com.navhud.mapslogger"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        // versionCode = major*10000 + minor*100 + patch
+        versionCode = 20000
+        versionName = "2.0.0"
     }
     buildTypes {
+        // debug: thêm công cụ thử nghiệm (src/debug), điều khiển được qua adb
         debug { isMinifyEnabled = false }
+        // release: bản để dùng hằng ngày. Ký bằng khoá debug để cài đè qua lại với bản debug.
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
