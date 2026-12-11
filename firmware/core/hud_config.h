@@ -39,7 +39,6 @@
 #define HUD_OFF_AFTER_MS       600000 /* chua ket noi 10 phut: tat man hinh */
 #define HUD_SHIFT_PERIOD_MS    60000  /* dich diem anh chong luu anh */
 #define HUD_SAVER_PERIOD_MS    8000   /* man hinh cho: doi vi tri chu */
-#define HUD_PAGE_PERIOD_MS     4000   /* dong thong tin phu: doi trang */
 #define HUD_MARQUEE_PAUSE_MS   1500
 #define HUD_MARQUEE_PX_PER_S   30
 #define HUD_ANIM_STEP_MS       50

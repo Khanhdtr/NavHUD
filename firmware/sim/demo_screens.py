@@ -28,8 +28,9 @@ sim.send(MSG_NAV, nav_payload("450 m", "Đ. Số 2", "về hướng", "57 phút"
 sim.send(MSG_SPEED, bytes([42]))
 sim.tick(300)
 shot("03_chi_duong")
-sim.tick(4000)
-shot("04_chi_duong_trang_2")
+sim.send(MSG_NAV, nav_payload("1,2 km", "Đ. Số 2", "", "", "", "", hashes[0]))
+sim.tick(300)
+shot("04_khoang_cach_km")
 
 sim.send(MSG_NAV, nav_payload("1,2 km", "Cầu vượt Quang Trung 2 / Tô Ký", "", "1 giờ 5 phút", "4,3 km", "11:37", hashes[1]))
 sim.tick(300)
@@ -52,7 +53,7 @@ for mode, name in ((1, "sang_toan_bo"), (2, "luu_anh"), (3, "khung_vien"), (4, "
     sim.send(MSG_DISPLAY_TEST, bytes([mode]))
     sim.tick(200)
     shot("20_thu_%d_%s" % (mode, name))
-for page in (1, 2, 3):
+for page in (1, 2, 3, 4):
     sim.tick(3000)
     shot("20_thu_4_font_%d" % page)
 sim.send(MSG_DISPLAY_TEST, bytes([5]))

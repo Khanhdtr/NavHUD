@@ -46,24 +46,44 @@ Trên máy Xiaomi (HyperOS) cần tự cấp thêm trong phần cài đặt củ
 
 ## Build và cài
 
+Chuẩn bị, chạy một lần cho mỗi cửa sổ terminal (đường dẫn trên macOS):
+
+    cd android-logger
     export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-    ./gradlew :app:assembleRelease :app:assembleDebug
+    export ANDROID_HOME="$HOME/Library/Android/sdk"
+    export PATH="$ANDROID_HOME/platform-tools:$PATH"
+
+Build apk:
+
+    ./gradlew :app:assembleRelease                      # bản release
+    ./gradlew :app:assembleDebug                        # bản debug
+    ./gradlew :app:assembleRelease :app:assembleDebug   # cả hai
+    ./gradlew clean                                     # xoá kết quả build cũ
 
 | Bản | Tệp | Dùng khi |
 | --- | --- | --- |
 | release | `app/build/outputs/apk/release/app-release.apk` | Dùng hằng ngày |
 | debug | `app/build/outputs/apk/debug/app-debug.apk` | Phát triển: có thêm kênh nối bộ giả lập và điều khiển qua adb |
 
-Hai bản cùng tên gói `com.navhud.mapslogger` và cùng ký bằng khoá debug của máy build, nên cài đè lên nhau
-và đè lên bản 1.x được. Cài qua adb:
+Cài qua cáp USB (điện thoại đã bật Gỡ lỗi USB; máy Xiaomi bật thêm Cài đặt qua USB):
 
+    adb devices
     adb install -r app/build/outputs/apk/release/app-release.apk
+    adb install -r app/build/outputs/apk/debug/app-debug.apk
+
+Hai bản cùng tên gói `com.navhud.mapslogger` và cùng ký bằng khoá debug của máy build, nên cài đè lên nhau
+và đè lên bản 1.x được. Apk build trên máy khác thì phải gỡ bản cũ trước.
+
+Máy Xiaomi ROM nội địa Trung Quốc khi cài tệp apk sẽ cảnh báo "Couldn't find ICP registration info": bấm **Install**.
 
 Yêu cầu: Android 8.0 trở lên. Đã thử trên Android 12 (máy thật) và Android 15 (máy ảo).
 
 ## Công cụ của bản debug
 
 Bản debug mở dịch vụ cho adb và ghi log ra logcat (thẻ `HudService`, `HudBle`). Bản release không có các thứ này.
+
+Hướng dẫn chạy thử từng bước khi chưa có phần cứng, kèm cách xử lý lỗi:
+[../firmware/README.md](../firmware/README.md#chạy-thử-không-cần-phần-cứng).
 
 Nối bộ giả lập firmware trên máy tính qua cáp USB (xem [../firmware/README.md](../firmware/README.md)):
 

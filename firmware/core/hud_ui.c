@@ -8,20 +8,24 @@
  *
  *   0         48 51                    125
  *   +----------+  +---------------------+   y 0
- *   |          |  | 450 m   (so lon)    |   dong A, chan chu y=19
- *   | mui ten  |  | ve huong            |   dong B, chan chu y=32
- *   |  48x48   |  | 14 phut      11:46  |   dong C, chan chu y=45 (doi trang voi "4,3 km  42 km/h")
+ *   |          |  |                     |
+ *   | mui ten  |  | 450 m   (so lon)    |   chan chu y=39
+ *   |  48x48   |  |                     |
  *   +----------+  +---------------------+   y 47
  *   | D. Le Van Duyet  (chu dam, chay ngang neu dai)  chan chu y=60
+ *
+ * Chi hien ba thu: huong re (mui ten), khoang cach, ten duong. Thoi gian, gio den, quang duong
+ * con lai va toc do van duoc nhan va luu trong hud_model nhung khong ve.
  */
 #define COL_X          51
 #define COL_W          75
 #define FULL_W         126
-#define BASE_A         19
-#define BASE_B         32
-#define BASE_C         45
+#define BASE_DIST      39    /* so va don vi nam cung mot dong */
+#define BASE_DIST_2    31    /* khong du rong: so o tren, don vi xuong duoi */
+#define BASE_UNIT_2    47
 #define BASE_ROAD      60
 #define SHIFT_STEPS    4
+#define SEP_W          8     /* be rong dau phay trong so lon */
 
 static u8g2_t  g;
 static uint8_t m_fb[HUD_DISPLAY_W * HUD_DISPLAY_H / 8];
@@ -149,9 +153,30 @@ static void blit_icon(int16_t x0, const uint8_t *bits)
 
 static bool is_num_char(char c) { return (c >= '0' && c <= '9') || c == ',' || c == '.'; }
 
-static void draw_distance(int16_t x, int16_t w, const char *s)
+/* Ve (hoac chi do, khi draw = false) so lon. Dau phay cua font qua rong nen tu ve cho hep,
+ * de "1,2 km" van nam gon tren mot dong. Tra ve be rong. */
+static int16_t big_number(int16_t x, int16_t y, const char *num, bool draw)
 {
-    if (!s[0]) return;
+    int16_t x0 = x;
+    u8g2_SetFont(&g, hud_font_num);
+    for (; *num; num++) {
+        if (*num == ',' || *num == '.') {
+            if (draw) {
+                u8g2_DrawBox(&g, (u8g2_uint_t)(x + 1), (u8g2_uint_t)(y - 4), 5, 5);
+                if (*num == ',') u8g2_DrawBox(&g, (u8g2_uint_t)(x + 2), (u8g2_uint_t)(y + 1), 3, 3);
+            }
+            x = (int16_t)(x + SEP_W);
+        } else {
+            if (draw) u8g2_DrawGlyph(&g, (u8g2_uint_t)x, (u8g2_uint_t)y, (uint16_t)*num);
+            x = (int16_t)(x + u8g2_GetGlyphWidth(&g, (uint16_t)*num));
+        }
+    }
+    return (int16_t)(x - x0);
+}
+
+/* Ve khoang cach bang so lon. Tra ve false neu chuoi khong co dang "so + don vi" hoac qua rong. */
+static bool draw_distance(int16_t x, int16_t w, const char *s)
+{
     char num[8];
     uint8_t i = 0;
     while (s[i] && i < sizeof(num) - 1 && is_num_char(s[i])) { num[i] = s[i]; i++; }
@@ -162,58 +187,19 @@ static void draw_distance(int16_t x, int16_t w, const char *s)
         else if ((uint8_t)unit[0] == 0xC2 && (uint8_t)unit[1] == 0xA0) unit += 2;
         else break;
     }
-    if (i > 0 && !is_num_char(s[i])) {
-        int16_t wn = text_w(hud_font_num, num);
-        int16_t wu = text_w(hud_font_road, unit);
-        if (wn + 3 + wu <= w) {
-            text(hud_font_num, x, BASE_A, num);
-            text(hud_font_road, (int16_t)(x + wn + 3), BASE_A, unit);
-            return;
-        }
+    if (i == 0 || is_num_char(s[i])) return false;
+
+    int16_t wn = big_number(0, 0, num, false);
+    int16_t wu = text_w(hud_font_road, unit);
+    if (wn > w) return false;
+    if (wn + 1 + wu <= w) {          /* sau chu so da co san le trong, chi can cach 1 diem */
+        big_number(x, BASE_DIST, num, true);
+        text(hud_font_road, (int16_t)(x + wn + 1), BASE_DIST, unit);
+    } else {
+        big_number(x, BASE_DIST_2, num, true);
+        text_clip(hud_font_road, x, BASE_UNIT_2, w, unit);
     }
-    text_clip(hud_font_road, x, BASE_A - 2, w, s);   /* dang la: ve nguyen chuoi */
-}
-
-typedef struct { const char *l, *r; } pair_t;
-
-static uint8_t add_pair(pair_t *pg, uint8_t n, const char *l, const char *r, int16_t w)
-{
-    bool hl = l[0] != 0, hr = r[0] != 0;
-    if (hl && hr) {
-        if (text_w(hud_font_small, l) + 4 + text_w(hud_font_small, r) <= w) {
-            pg[n].l = l; pg[n].r = r; return (uint8_t)(n + 1);
-        }
-        pg[n].l = l;  pg[n].r = "";
-        pg[n + 1].l = ""; pg[n + 1].r = r;
-        return (uint8_t)(n + 2);
-    }
-    if (hl) { pg[n].l = l; pg[n].r = ""; return (uint8_t)(n + 1); }
-    if (hr) { pg[n].l = ""; pg[n].r = r; return (uint8_t)(n + 1); }
-    return n;
-}
-
-/* Dong C: "thoi gian con lai ... gio den" luan phien voi "quang duong con lai ... toc do". */
-static uint16_t draw_info_row(int16_t x, int16_t w, const hud_nav_t *n, uint32_t now)
-{
-    char spd[12];
-    spd[0] = 0;
-    if (n->speed >= 0) put_s(put_u(spd, (uint32_t)n->speed), " km/h");
-
-    pair_t pg[4];
-    uint8_t np = 0;
-    np = add_pair(pg, np, n->ete, n->eta, w);
-    np = add_pair(pg, np, n->total, spd, w);
-    if (np == 0) return 0;
-
-    uint8_t k = (uint8_t)((now / HUD_PAGE_PERIOD_MS) % np);
-    text_clip(hud_font_small, x, BASE_C, w, pg[k].l);
-    if (pg[k].r[0]) {
-        int16_t wr = text_w(hud_font_small, pg[k].r);
-        int16_t xr = (int16_t)(x + w - wr);
-        if (xr < x) xr = x;
-        text_clip(hud_font_small, xr, BASE_C, (int16_t)(x + w - xr), pg[k].r);
-    }
-    return np > 1 ? sooner(0, HUD_PAGE_PERIOD_MS - now % HUD_PAGE_PERIOD_MS) : 0;
+    return true;
 }
 
 static uint16_t render_nav(const hud_view_t *v)
@@ -226,15 +212,16 @@ static uint16_t render_nav(const hud_view_t *v)
     if (v->icon)
         blit_icon(ox, v->icon);
 
+    /* Khong co ten duong thi dua cau mo ta xuong dong duoi (vi du "Di thang"). */
+    const char *bottom = n->road[0] ? n->road : n->desc;
+
     int16_t x = (int16_t)(ox + COL_X);
-    draw_distance(x, COL_W, n->dist);
+    if (n->dist[0] && !draw_distance(x, COL_W, n->dist)) {
+        /* Cau chu thay cho khoang cach ("Dang bat dau chi duong..."): xuong dong duoi neu con trong */
+        if (!bottom[0]) bottom = n->dist;
+        else            text_clip(hud_font_road, x, BASE_DIST - 12, COL_W, n->dist);
+    }
 
-    /* Khong co ten duong thi dua cau mo ta xuong dong duoi cho de doc. */
-    const char *bottom = n->road;
-    if (n->road[0]) text_clip(hud_font_small, x, BASE_B, COL_W, n->desc);
-    else            bottom = n->desc;
-
-    next = sooner(next, draw_info_row(x, COL_W, n, v->now_ms));
     next = sooner(next, marquee(hud_font_road, ox, BASE_ROAD, FULL_W, bottom, v->now_ms - v->road_ms));
     return next;
 }
@@ -307,18 +294,15 @@ static uint16_t render_test(const hud_view_t *v)
         return 0;
 
     case HUD_TEST_FONT:
-        switch ((el / 3000u) % 4u) {
+        switch ((el / 3000u) % 5u) {
         case 0: lines_small("ÀÁẢÃẠ ĂẮẰẲẴẶ ÂẤẦẨẪẬ", "àáảãạ ăắằẳẵặ âấầẩẫậ",
                             "đĐ èéẻẽẹ êếềểễệ ìíỉĩị", "òóỏõọ ôốồổỗộ ơớờởỡợ"); break;
         case 1: lines_small("ùúủũụ ưứừửữự ỳýỷỹỵ", "0123456789 km/h · ,.:",
                             "Rẽ trái vào Đ. Số 2", "về hướng Lê Văn Duyệt"); break;
         case 2: lines_road("Đường Nguyễn Huệ", "Xa lộ Hà Nội",
                            "ẮẰẲẴẶ ẾỀỂỄỆ ỐỒỔ", "ứừửữự ỡợ ỳỷỹỵ đ"); break;
-        default:
-            text(hud_font_num, 0, 20, "01234");  text(hud_font_road, 72, 20, "km");
-            text(hud_font_num, 0, 42, "56789");  text(hud_font_road, 72, 42, "m");
-            text(hud_font_num, 0, 63, "1,2 3.4");
-            break;
+        case 3: text(hud_font_num, 0, BASE_DIST, "01234"); text(hud_font_road, 104, BASE_DIST, "km"); break;
+        default: text(hud_font_num, 0, BASE_DIST, "56789"); text(hud_font_road, 104, BASE_DIST, "m"); break;
         }
         return sooner(0, 3000u - el % 3000u);
 

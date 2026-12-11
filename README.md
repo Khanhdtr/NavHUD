@@ -7,14 +7,14 @@ A compact smart navigation display that brings real-time turn-by-turn directions
 </p>
 <p align="center"><sub>The display firmware running in the simulator, fed by a real phone navigating with Google Maps.</sub></p>
 
-NavHUD is a small Bluetooth LE display for a motorbike or car. An Android app reads the turn-by-turn notification that Google Maps already posts while navigating and forwards it to an nRF51822 module, which draws the next turn, the distance, the road name and the trip figures on a 1.3 inch OLED. The phone stays in your pocket.
+NavHUD is a small Bluetooth LE display for a motorbike or car. An Android app reads the turn-by-turn notification that Google Maps already posts while navigating and forwards it to an nRF51822 module, which draws the next turn, the distance to it and the road name on a 1.3 inch OLED. The phone stays in your pocket.
 
 ## Status
 
 | Part | State |
 | --- | --- |
 | Android app reading Google Maps directions | Working on a real phone (Samsung, Android 12) |
-| Phone to display protocol, display logic, OLED driver | Working, 536 unit checks and 18 simulator scenarios pass |
+| Phone to display protocol, display logic, OLED driver | Working, 536 unit checks and 19 simulator scenarios pass |
 | Phone and simulator end to end | Working, 15 minute live run with Google Maps, 0 errors |
 | nRF51822 firmware | Builds and links (25.7 KB flash, 7.9 KB RAM), **not yet run on real hardware** |
 | App over real Bluetooth LE | Written, **not yet tested against the real board** |
@@ -25,8 +25,8 @@ Everything shown on this page comes from the simulator, which compiles the same 
 
 <table>
   <tr>
-    <td><img src="docs/images/screen_nav.png" width="396" alt="Navigation screen"><br><sub>Next turn, distance, time left and arrival time, road name</sub></td>
-    <td><img src="docs/images/screen_nav_page2.png" width="396" alt="Navigation screen, second info page"><br><sub>The info row alternates with remaining distance and speed</sub></td>
+    <td><img src="docs/images/screen_nav.png" width="396" alt="Navigation screen"><br><sub>Next turn, distance to it in large digits, road name</sub></td>
+    <td><img src="docs/images/screen_nav_km.png" width="396" alt="Distance in kilometres"><br><sub>Time, remaining distance and speed are left off to keep the screen readable</sub></td>
   </tr>
   <tr>
     <td><img src="docs/images/screen_long_road.png" width="396" alt="Long road name scrolling"><br><sub>Road names wider than the screen scroll</sub></td>
@@ -39,7 +39,7 @@ The app shows the same data in a banner, so the two can be compared side by side
 <p align="center">
   <img src="docs/images/app_vs_oled.png" width="360" alt="Android app banner above the simulated OLED showing the same turn">
 </p>
-<p align="center"><sub>Top: version 1 of the Android app with its debug log. Bottom: what the OLED shows at the same moment.</sub></p>
+<p align="center"><sub>Top: version 1 of the Android app with its debug log. Bottom: the OLED at the same moment, in the earlier screen layout.</sub></p>
 
 Built-in display tests, started from the app, check the panel for stuck pixels, image retention, alignment, Vietnamese glyphs and refresh rate:
 
@@ -106,22 +106,42 @@ Run the tests and build the firmware:
     make check       # unit tests, simulator scenarios, nRF51822 build
     make screens     # write the screens above to build/screens/
 
-Drive the simulator from a real phone over USB:
+Drive the simulator from a real phone over USB, with the debug build of the app installed. In one terminal, from `firmware/`:
 
-    adb reverse tcp:47800 tcp:47800
+    make hudsim
     ../tools/venv/bin/python sim/bridge.py
 
-then, with the debug build of the app installed, point it at the simulator and start navigating in Google Maps:
+In a second terminal, also from `firmware/`:
 
+    adb reverse tcp:47800 tcp:47800
+    open sim/oled.html    # the virtual OLED, updating live
     adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a start --es transport tcp
 
-The current screen is written to `firmware/build/live.png`.
+Then start navigating in Google Maps. The full step-by-step guide with troubleshooting is in Vietnamese: [firmware/README.md](firmware/README.md#chạy-thử-không-cần-phần-cứng).
 
-Flash a board:
+## Build and flash commands
+
+Android app (macOS paths):
+
+    cd android-logger
+    export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+    export ANDROID_HOME="$HOME/Library/Android/sdk"
+    ./gradlew :app:assembleRelease    # app/build/outputs/apk/release/app-release.apk
+    ./gradlew :app:assembleDebug      # app/build/outputs/apk/debug/app-debug.apk
+    "$ANDROID_HOME/platform-tools/adb" install -r app/build/outputs/apk/release/app-release.apk
+
+Firmware hex files:
 
     cd firmware/port/nrf51
+    make             # build/navhud.hex (firmware only) and build/navhud_full.hex (with SoftDevice)
+    make clean
+
+Flash a board over SWD, from the same folder:
+
     make info        # read chip variant and memory size through the probe
-    make flash       # erase, then program SoftDevice and firmware
+    make flash       # erase the chip, then program SoftDevice and firmware
+    make flash-app   # reprogram the firmware only, keeping the SoftDevice
+    make erase       # erase the chip
 
 More detail, in Vietnamese: [firmware/README.md](firmware/README.md) for the firmware, protocol and bring-up steps, and [android-logger/README.md](android-logger/README.md) for the app.
 
@@ -130,6 +150,6 @@ More detail, in Vietnamese: [firmware/README.md](firmware/README.md) for the fir
 - [u8g2](https://github.com/olikraus/u8g2) drawing routines and font format (BSD 2-Clause), fetched by the setup script.
 - Nordic nRF5 SDK 12.3.0 and SoftDevice S130, fetched by the setup script and subject to Nordic Semiconductor's licence. They are not redistributed here.
 - [Nordic Android BLE Library](https://github.com/NordicSemiconductor/Android-BLE-Library) (BSD 3-Clause).
-- Fonts generated from the X11 `6x13` font (public domain), UW ttyp0 (MIT-style licence) and Adobe Helvetica Bold 18 from the X11 distribution. The licence notices are kept in the BDF files under [firmware/fonts/bdf](firmware/fonts/bdf).
+- Fonts generated from the X11 `6x13` font (public domain), and UW ttyp0 (MIT-style licence); the licence notices are kept in the BDF files under [firmware/fonts/bdf](firmware/fonts/bdf). The large distance digits are Logisoso (SIL Open Font License 1.1), taken from u8g2.
 
 Google Maps is a trademark of Google LLC. This project is not affiliated with or endorsed by Google.

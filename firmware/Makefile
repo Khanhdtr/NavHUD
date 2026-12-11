@@ -30,7 +30,7 @@ hudsim: $(BUILD)/hudsim
 test: $(BUILD)/test_proto
 	$(BUILD)/test_proto
 
-# Kiem thu toan bo firmware tren bo gia lap (18 kich ban cho ca 5 giai doan)
+# Kiem thu toan bo firmware tren bo gia lap (19 kich ban cho ca 5 giai doan)
 simtest: $(BUILD)/hudsim
 	$(TOOLS)/venv/bin/python sim/test_sim.py
 

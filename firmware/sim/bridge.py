@@ -1,8 +1,10 @@
 """Cau noi dien thoai <-> bo gia lap firmware, chay theo thoi gian that.
 
-Dien thoai (app, nut "Noi gia lap") noi vao cong TCP 47800 qua cap USB:
+Dien thoai (app ban debug) noi vao cong TCP 47800 qua cap USB. Chay tu thu muc firmware:
+    make hudsim
     adb reverse tcp:47800 tcp:47800
-    tools/venv/bin/python firmware/sim/bridge.py
+    ../tools/venv/bin/python sim/bridge.py
+    adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a start --es transport tcp
 
 Moi goi truyen dang [do dai 1 byte][du lieu], y nhu mot goi Bluetooth. Phan loi firmware chay trong
 build/hudsim nhan dung nhung goi do. Man hinh OLED gia lap duoc luu lien tuc ra build/live.png.

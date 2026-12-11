@@ -17,6 +17,12 @@ Phần lõi (giao thức, dữ liệu, vẽ màn hình, điều khiển OLED) l�
 nên đã được kiểm thử thật. Phần riêng của chip (`port/nrf51/main.c`: Bluetooth, I2C, watchdog) mới chỉ
 biên dịch được, chưa chạy trên mạch.
 
+## Màn hình chỉ đường
+
+Chỉ hiện ba thứ: mũi tên hướng rẽ, khoảng cách tới chỗ rẽ bằng số lớn, và tên đường (dài thì chạy ngang).
+Thời gian, giờ đến, quãng đường còn lại và tốc độ vẫn được app gửi lên nhưng không vẽ.
+Bố cục nằm ở `core/hud_ui.c`.
+
 ## Thư mục
 
     core/           phần lõi, không phụ thuộc phần cứng
@@ -36,28 +42,134 @@ Công cụ nằm ở `../tools`: bộ biên dịch ARM GCC 12.3.1, nRF5 SDK 12.3
 
 ## Chạy thử không cần phần cứng
 
-    make test        # 536 phép kiểm tra giao thức, có dò lỗi bộ nhớ
-    make simtest     # 18 kịch bản trên bộ giả lập, gồm chạy 24 giờ ảo và phát lại nhật ký Maps thật
-    make screens     # xuất ảnh các màn hình ra build/screens/
+Không cần chip, màn OLED hay mạch nạp. Điện thoại chạy Google Maps thật, máy tính đóng vai thiết bị NavHUD.
 
-Nối điện thoại thật với bộ giả lập qua cáp USB:
+    Google Maps trên điện thoại
+      → app NavHUD bản debug
+      → cáp USB (adb reverse, cổng 47800)
+      → sim/bridge.py trên máy tính
+      → build/hudsim: cùng mã lõi với firmware, kèm OLED ảo
+      → build/live.png, xem bằng sim/oled.html
 
-    adb reverse tcp:47800 tcp:47800
+Kiểm tra được: app đọc Google Maps, giao thức, bố cục màn hình. Không kiểm tra được: Bluetooth, chip, OLED thật, việc nạp.
+
+### Chuẩn bị, làm một lần
+
+- Trên máy tính, tại thư mục gốc của dự án: `./scripts/setup_tools.sh`
+- Trên điện thoại: bật Tuỳ chọn nhà phát triển và Gỡ lỗi USB, cắm cáp, chọn cho phép gỡ lỗi. Chỉ cắm một điện thoại.
+
+Các lệnh dưới đây đều chạy trong thư mục `firmware`.
+
+### Bước 1. Cài app bản debug
+
+Chỉ làm lần đầu, sau khi sửa app, hoặc sau khi đã cài lại bản release.
+
+    export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+    export ANDROID_HOME="$HOME/Library/Android/sdk"
+    export PATH="$ANDROID_HOME/platform-tools:$PATH"
+    ../android-logger/gradlew -p ../android-logger :app:assembleDebug
+    adb install -r ../android-logger/app/build/outputs/apk/debug/app-debug.apk
+
+Phải thấy `Success`. Mở app trên điện thoại, cấp đủ quyền, để công tắc tắt.
+
+### Bước 2. Chạy bộ giả lập (terminal thứ nhất)
+
+    make hudsim
     ../tools/venv/bin/python sim/bridge.py
 
-Với bản debug của app (từ 2.0.0), chuyển app sang kênh giả lập:
+Terminal in `cho dien thoai noi vao cong 47800 ...` và đứng yên ở đó. Giữ nguyên cửa sổ này.
 
+### Bước 3. Nối điện thoại và mở màn hình (terminal thứ hai)
+
+    adb reverse tcp:47800 tcp:47800
+    open sim/oled.html
     adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a start --es transport tcp
 
-Màn hình OLED ảo được lưu liên tục vào `build/live.png`.
+Terminal thứ nhất in `dien thoai da noi`. Trang vừa mở trong trình duyệt là màn OLED, hiện "Đã kết nối".
+Nếu terminal thứ hai báo không có lệnh `adb` thì chạy dòng `export PATH` và `export ANDROID_HOME` ở bước 1.
+
+### Bước 4. Chỉ đường
+
+Mở Google Maps trên điện thoại, chọn điểm đến, bấm **Bắt đầu**. Màn OLED đổi theo thông báo chỉ đường.
+Ngồi một chỗ thì chỉ dẫn gần như đứng yên. Muốn chỉ dẫn tự đổi theo đường đi, dùng app **Giả lập Map**
+(project riêng tên `MapSimulator`, không nằm trong kho này) trên điện thoại thử: bấm Chạy giả lập, rồi
+Mở Google Maps tới điểm đến, xong thì bấm Dừng.
+
+### Dừng
+
+    adb shell am startservice -n com.navhud.mapslogger/.HudService -a stop
+
+Rồi bấm `Ctrl+C` ở terminal thứ nhất. Muốn quay về bản dùng hằng ngày:
+
+    ../android-logger/gradlew -p ../android-logger :app:assembleRelease
+    adb install -r ../android-logger/app/build/outputs/apk/release/app-release.apk
+
+### Lệnh thử thêm khi đang nối
+
+    adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a ping --es text xin_chao
+    adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a test --ei mode 4
+    adb logcat -s 'HudService:*'
+
+`ping`: thiết bị gửi lại đúng nội dung. `test`: đổi số sau `mode` theo bảng. `logcat`: xem app gửi và nhận gì, `Ctrl+C` để thoát.
+
+| mode | Màn hình |
+|---|---|
+| 0 | thoát chế độ thử |
+| 1 | sáng toàn bộ, tìm điểm chết |
+| 2 | thử lưu ảnh |
+| 3 | khung viền, tìm lệch cột |
+| 4 | chữ, kiểm tra font tiếng Việt |
+| 5 | đo tốc độ vẽ, kết quả hiện trong logcat |
+
+### Gặp lỗi
+
+| Dấu hiệu | Nguyên nhân | Cách xử lý |
+|---|---|---|
+| `Requires permission not exported from uid ...` | Điện thoại đang cài bản release | Làm lại bước 1 |
+| Không thấy màn OLED đâu | Bộ giả lập không tự mở cửa sổ | `open sim/oled.html` |
+| Không thấy `dien thoai da noi` | Chưa chạy `adb reverse` (rút cáp là mất) hoặc chưa chạy lệnh nối | Làm lại bước 3 |
+| `Address already in use` khi chạy `bridge.py` | Đã có một `bridge.py` đang chạy | Dùng cửa sổ đó, hoặc `pkill -f sim/bridge.py` rồi chạy lại |
+| Đang thử thì gạt công tắc trong app | Công tắc chuyển app về Bluetooth | Chạy lại lệnh nối ở bước 3 |
+| Đã nối nhưng không có chỉ dẫn | Chưa bấm Bắt đầu, Maps bị tắt thông báo, hoặc app chưa có quyền đọc thông báo | Kiểm tra ba mục đó |
+| `more than one device/emulator` | Đang cắm nhiều thiết bị | Rút bớt |
+
+### Kiểm thử tự động, không cần điện thoại
+
+    make test        # 536 phép kiểm tra giao thức, có dò lỗi bộ nhớ
+    make simtest     # 19 kịch bản trên bộ giả lập, gồm chạy 24 giờ ảo và phát lại nhật ký Maps thật
+    make screens     # xuất ảnh các màn hình ra build/screens/
+    open build/screens
+    make check       # chạy test, simtest và build firmware cho chip
 
 ## Biên dịch và nạp cho chip
 
-    cd port/nrf51
-    make             # ra build/navhud_full.hex (đã gộp SoftDevice)
-    make info        # đọc đời chip, dung lượng flash/RAM qua mạch nạp
-    make flash       # xoá chip và nạp
-    make flash-app   # chỉ nạp lại firmware, giữ SoftDevice
+Lần đầu trên máy mới, tải công cụ vào `../tools` (chạy từ thư mục gốc của dự án):
+
+    ./scripts/setup_tools.sh
+
+Build tệp hex:
+
+    cd firmware/port/nrf51
+    make             # build firmware, ra hai tệp hex
+    make clean       # xoá kết quả build cũ
+    make size        # xem dung lượng flash/RAM
+
+| Tệp | Nội dung | Nạp bằng |
+|---|---|---|
+| `build/navhud_full.hex` | SoftDevice S130 + firmware | `make flash` |
+| `build/navhud.hex` | chỉ firmware | `make flash-app` |
+
+Trình biên dịch có thể in cảnh báo `_close`, `_read`, `_write`, `_lseek is not implemented`; bỏ qua được.
+
+Nạp qua mạch nạp SWD (vẫn đứng ở `firmware/port/nrf51`):
+
+    ../../../tools/venv/bin/pyocd list    # xem máy tính đã nhận mạch nạp chưa
+    make info                             # đọc đời chip, dung lượng flash/RAM
+    make flash                            # xoá toàn bộ chip, nạp SoftDevice + firmware (lần đầu dùng lệnh này)
+    make flash-app                        # chỉ nạp lại firmware, giữ SoftDevice đã có
+    make erase                            # xoá trắng chip
+
+`make flash` và `make flash-app` tự build trước khi nạp. Các lệnh nạp chưa được chạy trên mạch thật.
 
 Mạch nạp: loại nào pyOCD hỗ trợ đều được (CMSIS-DAP / DAPLink, ST-Link, J-Link). Nối SWDIO, SWCLK, GND, 3.3 V.
 

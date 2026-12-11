@@ -142,9 +142,9 @@ def gd3_cac_che_do_thu_man_hinh():
     assert all(im[x, 0] and im[x, 63] for x in range(128)) and all(im[0, y] and im[127, y] for y in range(64)), "khung vien cham 4 mep"
     seen = set()
     s.send(MSG_DISPLAY_TEST, bytes([4]))
-    for _ in range(4):
+    for _ in range(5):
         s.tick(100); seen.add(pixels(s)); s.tick(2900)
-    assert len(seen) == 4, "4 trang mau chu"
+    assert len(seen) == 5, "5 trang mau chu"
     s.send(MSG_DISPLAY_TEST, bytes([5])); s.tick(100)
     r = s.take(MSG_TEST_RESULT)
     assert len(r) == 1 and r[0][1][0] == 5
@@ -169,7 +169,7 @@ def gd3_chi_gui_phan_thay_doi():
     assert s.stats()["oled_bytes"] == b0, "noi dung khong doi thi khong ghi man hinh"
     s.send(MSG_NAV, nav_payload(**dict(NAV1, dist="440 m"))); s.tick(200)
     d = s.stats()["oled_bytes"] - b0
-    assert 0 < d < 600, "chi doi khoang cach: chi gui vai trang, da gui %d byte" % d
+    assert 0 < d < 850, "chi doi khoang cach: so lon chiem 6 trong 8 trang, da gui %d byte" % d
     s.close()
 
 
@@ -235,6 +235,22 @@ def gd4_hien_chi_duong_va_xin_anh_mui_ten():
 
 
 @case
+def gd4_chi_hien_huong_khoang_cach_ten_duong():
+    s = HudSim()
+    s.connect()
+    h = s.add_icon(ICON_BITS[0])
+    s.send(MSG_NAV, nav_payload(icon_hash=h, **NAV1)); s.tick(300)
+    seen = pixels(s)
+    s.send(MSG_NAV, nav_payload(icon_hash=h, **dict(NAV1, desc="Lối ra", ete="2 phút", total="900 m", eta="23:59")))
+    s.send(MSG_SPEED, bytes([88])); s.tick(300)
+    assert pixels(s) == seen, "thoi gian, quang duong con lai, toc do va mo ta khong duoc hien"
+    for change in (dict(dist="440 m"), dict(road="Lê Lợi")):
+        s.send(MSG_NAV, nav_payload(icon_hash=h, **dict(NAV1, **change))); s.tick(300)
+        assert pixels(s) != seen, change
+    s.close()
+
+
+@case
 def gd4_xin_lai_anh_khi_dien_thoai_chua_gui():
     s = HudSim()
     s.connect()
@@ -275,7 +291,7 @@ def gd4_bo_dem_anh_day_thi_thay_anh_cu():
 
 
 @case
-def gd4_ten_duong_dai_chay_ngang_va_toc_do():
+def gd4_ten_duong_dai_chay_ngang():
     s = HudSim()
     s.connect()
     s.send(MSG_NAV, nav_payload("1,2 km", "Cầu vượt Quang Trung 2 / Tô Ký", "", "1 giờ 5 phút", "4,3 km", "11:37"))
@@ -284,12 +300,7 @@ def gd4_ten_duong_dai_chay_ngang_va_toc_do():
     s.tick(3000)
     b = pixels(s)
     assert a[48 * 16:] != b[48 * 16:], "dong ten duong phai chay"
-    s.send(MSG_SPEED, bytes([42])); s.tick(100)
-    shots = set()
-    for _ in range(8):
-        s.tick(2000); shots.add(pixels(s)[32 * 16:48 * 16])
-    assert len(shots) >= 3, "dong thong tin phu phai doi trang"
-    s.send(MSG_SPEED, bytes([255])); s.tick(100)
+    assert a[:48 * 16] == b[:48 * 16], "phan mui ten va khoang cach phai dung yen"
     s.close()
 
 
