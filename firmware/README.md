@@ -1,7 +1,8 @@
 # NavHUD firmware
 
 Firmware cho màn hình chỉ đường: chip nRF51822 nhận dữ liệu Google Maps từ app Android qua Bluetooth LE
-và hiện lên OLED 128x64. Viết bằng C thuần trên nRF5 SDK 12.3 + SoftDevice S130 v2.0.1.
+và hiện lên OLED 128x64. Viết bằng C thuần. Có hai bản cho chip: nRF51822 (nRF5 SDK 12.3 + SoftDevice S130 v2.0.1)
+và ESP32-WROOM-32 (ESP-IDF 5.3, NimBLE). Hai bản dùng chung phần lõi và cùng giao thức, app Android không đổi.
 
 ## Tình trạng
 
@@ -32,7 +33,8 @@ Bố cục nằm ở `core/hud_ui.c`.
       hud_ui        bố cục màn hình (dùng u8g2 để vẽ vào bộ đệm)
       hud_app       máy trạng thái chính
       hud_fonts.c   font tiếng Việt, tạo bằng fonts/gen_fonts.sh
-    port/nrf51/     phần riêng cho chip: main.c, board_config.h, Makefile, bản đồ bộ nhớ
+    port/nrf51/     phần riêng cho nRF51822: main.c, board_config.h, Makefile, bản đồ bộ nhớ
+    port/esp32/     phần riêng cho ESP32-WROOM-32: main/main.c, board_config.h, Makefile
     port/host/      hudsim: chạy phần lõi trên máy tính, có OLED và đồng hồ ảo
     sim/            công cụ Python: giao thức, kịch bản kiểm thử, cầu nối với điện thoại
     tests/          kiểm thử đơn vị cho giao thức
@@ -171,12 +173,86 @@ Nạp qua mạch nạp SWD (vẫn đứng ở `firmware/port/nrf51`):
 
 `make flash` và `make flash-app` tự build trước khi nạp. Các lệnh nạp chưa được chạy trên mạch thật.
 
+Các lệnh làm việc với mạch nạp (`info`, `flash`, `flash-app`, `erase`) tự dừng sau 30 giây nếu lỗi hoặc không có mạch nạp,
+không còn bị treo. Cần lâu hơn thì đặt: `make flash TIMEOUT=60`.
+
 Mạch nạp: loại nào pyOCD hỗ trợ đều được (CMSIS-DAP / DAPLink, ST-Link, J-Link). Nối SWDIO, SWCLK, GND, 3.3 V.
+
+<img src="../docs/images/hardware_nrf51.svg" width="760" alt="Sơ đồ nối dây nRF51822, mạch nạp SWD và OLED">
 
 Dung lượng hiện tại: flash 25,8 KB trên 148 KB dành cho firmware; RAM 3,8 KB biến tĩnh + 4 KB ngăn xếp
 trên 8,2 KB còn lại sau SoftDevice (chip 16 KB RAM).
 
-## Cấu hình theo mạch: `port/nrf51/board_config.h`
+## ESP32-WROOM-32
+
+Bản này nạp qua cáp USB của board, không cần mạch nạp riêng. Chưa chạy trên board thật, mới biên dịch được
+(tệp nạp 439 KB trên phân vùng 1 MB).
+
+### Đấu dây
+
+<img src="../docs/images/hardware_esp32.svg" width="760" alt="Sơ đồ nối dây ESP32-WROOM-32 với OLED">
+
+Sơ đồ vẽ cho board 30 chân; board 38 chân có thứ tự chân khác, nối theo tên GPIO.
+
+| OLED | ESP32 |
+|---|---|
+| VCC | 3V3 |
+| GND | GND |
+| SCL | GPIO22 |
+| SDA | GPIO21 |
+
+Đèn xanh trên board (GPIO2) sáng khi có điện thoại kết nối. Đổi chân, địa chỉ I2C, loại OLED ở `port/esp32/board_config.h`.
+
+### Lệnh
+
+Lần đầu trên máy mới, tải ESP-IDF (khoảng 2 GB) từ thư mục gốc của dự án:
+
+    ./scripts/setup_esp32.sh
+
+Rồi trong `firmware/port/esp32`:
+
+    make             # build, ra build/navhud.bin
+    make info        # đọc loại chip, dung lượng flash, địa chỉ MAC: kiểm tra board đã nhận được chưa
+    make flash       # build rồi nạp qua cáp USB, tự tìm cổng
+    make monitor     # xem log của ESP32, thoát bằng Ctrl+]
+    make run         # nạp rồi mở xem log luôn
+    make merged      # tạo build/navhud_full.bin, một tệp nạp được từ địa chỉ 0
+    make erase       # xoá trắng flash
+    make clean
+
+Nếu có nhiều cổng USB thì chỉ định: `make flash PORT=/dev/cu.usbserial-0001`.
+
+Các lệnh làm việc với board (`info`, `flash`, `run`, `erase`) tự dừng sau 30 giây nếu lỗi hoặc không có board; chưa cắm thì báo ngay.
+Thời gian giới hạn chỉ tính cho bước nạp, không tính bước build. Cần lâu hơn thì đặt: `make flash TIMEOUT=60`.
+`make monitor` không bị giới hạn vì nó chạy cho đến khi bạn thoát.
+
+### Thử trên board
+
+1. `make info` phải in ra `Chip is ESP32` và dung lượng flash. Nếu báo không thấy cổng thì xem bảng lỗi bên dưới.
+2. `make flash`, rồi `make monitor` (hoặc `make run` làm cả hai). Phải thấy:
+   - `NavHUD 0.1 san sang, ten Bluetooth "NavHUD"`
+   - `I2C: thay man hinh o dia chi 0x3C`. Nếu thay bằng cảnh báo `khong thay man hinh` thì OLED chưa nối đúng.
+   - Cứ 10 giây một dòng `trang thai: ket noi=... man hinh=tot ...`, cho biết điện thoại đã nối chưa, màn hình tốt hay lỗi, số gói nhận được.
+   - Khi điện thoại nối: các dòng `BLE: ket noi`, `app bat nhan thong bao`, `ngat, ly do ...`.
+   Chỉ một chương trình dùng được cổng USB: tắt `make monitor` bằng Ctrl+] trước khi `make flash`.
+3. Điện thoại quét Bluetooth phải thấy thiết bị tên `NavHUD`.
+4. Trong app gạt công tắc bật: đèn xanh trên board sáng, dòng Thiết bị báo đã kết nối và hiện phiên bản firmware.
+   Chưa nối OLED vẫn làm được tới bước này, firmware báo "màn hình lỗi" và cứ 1 giây thử lại.
+5. Nối OLED: màn hình hiện "Đã kết nối". Mở Google Maps chỉ đường, OLED hiện chỉ dẫn.
+6. Các lệnh thử màn hình bằng adb ở bản debug của app giống như mục "Trình tự thử trên mạch thật" bên dưới.
+
+### Gặp lỗi
+
+| Dấu hiệu | Nguyên nhân | Cách xử lý |
+|---|---|---|
+| `make info` báo không thấy cổng USB | Cáp chỉ để sạc, hoặc board chưa được cấp nguồn | Thử cáp dữ liệu khác, cắm thẳng vào máy, xem đèn nguồn trên board |
+| Nạp báo `Failed to connect` hoặc `Connecting......` mãi | Board không tự vào chế độ nạp | Giữ nút BOOT, bấm một lần nút EN (RESET), nhả BOOT khi thấy `Writing`. Hoặc giữ BOOT suốt lúc `make flash` chạy |
+| Không có cổng `/dev/cu.usbserial*` dù đã cắm | Máy chưa có driver cho chip USB trên board (CP210x hoặc CH340) | Cài driver của hãng chip, rút cắm lại |
+| Điện thoại không thấy `NavHUD` | Firmware chưa chạy | `make monitor` xem log, bấm EN để khởi động lại |
+| OLED không sáng, log báo lỗi I2C | Sai chân, sai địa chỉ, nguồn yếu | Kiểm tra dây SDA/SCL, thử địa chỉ 0x3D ở `board_config.h` |
+| Hình lệch 2 cột, có sọc rác ở mép | Màn là SSD1306 chứ không phải SH1106 | Đặt `HUD_OLED_SH1106` bằng 0 |
+
+## Cấu hình theo mạch (nRF51822): `port/nrf51/board_config.h`
 
 | Mục | Mặc định | Khi nào đổi |
 |---|---|---|

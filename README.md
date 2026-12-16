@@ -17,6 +17,7 @@ NavHUD is a small Bluetooth LE display for a motorbike or car. An Android app re
 | Phone to display protocol, display logic, OLED driver | Working, 536 unit checks and 19 simulator scenarios pass |
 | Phone and simulator end to end | Working, 15 minute live run with Google Maps, 0 errors |
 | nRF51822 firmware | Builds and links (25.7 KB flash, 7.9 KB RAM), **not yet run on real hardware** |
+| ESP32-WROOM-32 firmware | Builds (439 KB), **not yet run on a real board** |
 | App over real Bluetooth LE | Written, **not yet tested against the real board** |
 
 Everything shown on this page comes from the simulator, which compiles the same display code that goes into the chip and emulates the OLED controller pixel for pixel.
@@ -71,12 +72,12 @@ flowchart LR
 
 | Item | Choice |
 | --- | --- |
-| MCU | nRF51822, 256 KB flash, 16 KB RAM or more |
-| BLE stack | Nordic SoftDevice S130 v2.0.1, nRF5 SDK 12.3 |
+| MCU | nRF51822 (256 KB flash, 16 KB RAM or more), or ESP32-WROOM-32 |
+| BLE stack | nRF51822: Nordic SoftDevice S130 v2.0.1, nRF5 SDK 12.3. ESP32: NimBLE in ESP-IDF 5.3 |
 | Display | 1.3 inch 128x64 OLED, SH1106, I2C at address 0x3C |
-| Programmer | Any SWD probe supported by pyOCD |
+| Programmer | nRF51822: any SWD probe supported by pyOCD. ESP32: the board's own USB cable |
 
-Pins, display controller, rotation and clock source are set in [firmware/port/nrf51/board_config.h](firmware/port/nrf51/board_config.h).
+Pins, display controller, rotation and clock source are set in [firmware/port/nrf51/board_config.h](firmware/port/nrf51/board_config.h) and [firmware/port/esp32/board_config.h](firmware/port/esp32/board_config.h). On the ESP32 the OLED is wired to GPIO21 (SDA) and GPIO22 (SCL). Wiring diagrams: [ESP32](docs/images/hardware_esp32.svg), [nRF51822](docs/images/hardware_nrf51.svg). Both builds speak the same protocol over the same Nordic UART service, so the Android app is the same for either.
 
 ## Repository layout
 
@@ -84,6 +85,7 @@ Pins, display controller, rotation and clock source are set in [firmware/port/nr
 | --- | --- |
 | [firmware/core](firmware/core) | Portable firmware: protocol, data model, OLED driver, UI, application state machine |
 | [firmware/port/nrf51](firmware/port/nrf51) | nRF51822 port: BLE, I2C, watchdog, linker script, build and flash |
+| [firmware/port/esp32](firmware/port/esp32) | ESP32-WROOM-32 port: BLE (NimBLE), I2C, watchdog, build and flash |
 | [firmware/port/host](firmware/port/host) | `hudsim`, the PC simulator with an emulated OLED |
 | [firmware/sim](firmware/sim) | Python test scenarios, screenshot generator, phone to simulator bridge |
 | [firmware/tests](firmware/tests) | Unit tests for the protocol and data model |
@@ -136,12 +138,23 @@ Firmware hex files:
     make             # build/navhud.hex (firmware only) and build/navhud_full.hex (with SoftDevice)
     make clean
 
-Flash a board over SWD, from the same folder:
+Flash an nRF51822 board over SWD, from the same folder:
 
     make info        # read chip variant and memory size through the probe
     make flash       # erase the chip, then program SoftDevice and firmware
     make flash-app   # reprogram the firmware only, keeping the SoftDevice
     make erase       # erase the chip
+
+Commands that talk to the programmer give up after 30 seconds if there is no device or an error (`TIMEOUT=60` to change it).
+
+ESP32-WROOM-32 firmware (fetch the toolchain once with `./scripts/setup_esp32.sh`, about 2 GB):
+
+    cd firmware/port/esp32
+    make             # build/navhud.bin
+    make info        # read chip type and flash size: checks the board is detected
+    make flash       # build, then program over the board's USB cable
+    make monitor     # firmware log, quit with Ctrl+]
+    make merged      # build/navhud_full.bin, one image to program at address 0
 
 More detail, in Vietnamese: [firmware/README.md](firmware/README.md) for the firmware, protocol and bring-up steps, and [android-logger/README.md](android-logger/README.md) for the app.
 

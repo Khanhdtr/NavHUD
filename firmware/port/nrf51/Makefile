@@ -5,6 +5,9 @@
 #   make erase      xoa trang chip
 #   make info       doc thong tin chip qua mach nap
 #   make size       xem dung luong flash / RAM
+#
+# Cac lenh lam viec voi mach nap (flash, flash-app, erase, info) tu dung sau 30 giay neu loi hoac khong co mach nap.
+# Doi thoi gian: make flash TIMEOUT=60
 TOOLS    := $(abspath ../../../tools)
 SDK      := $(TOOLS)/nRF5_SDK_12.3.0
 U8G2     := $(TOOLS)/u8g2/csrc
@@ -16,6 +19,8 @@ BUILD    := build
 NAME     := navhud
 SOFTDEVICE := $(SDK)/components/softdevice/s130/hex/s130_nrf51_2.0.1_softdevice.hex
 STACK_SIZE ?= 4096
+TIMEOUT    ?= 30
+TO          = $(PY) -I ../../tools_py/with_timeout.py $(TIMEOUT) --
 
 CC      := $(GCC_BIN)/arm-none-eabi-gcc
 OBJCOPY := $(GCC_BIN)/arm-none-eabi-objcopy
@@ -124,18 +129,18 @@ dirs:
 	@mkdir -p $(BUILD)/app $(BUILD)/u8g2 $(BUILD)/sdk
 
 flash: $(BUILD)/$(NAME)_full.hex
-	$(PYOCD) flash -t nrf51 -e chip $<
-	$(PYOCD) reset -t nrf51
+	$(TO) $(PYOCD) flash -t nrf51 -e chip $<
+	$(TO) $(PYOCD) reset -t nrf51
 
 flash-app: $(BUILD)/$(NAME).hex
-	$(PYOCD) flash -t nrf51 -e sector $<
-	$(PYOCD) reset -t nrf51
+	$(TO) $(PYOCD) flash -t nrf51 -e sector $<
+	$(TO) $(PYOCD) reset -t nrf51
 
 erase:
-	$(PYOCD) erase -t nrf51 --chip
+	$(TO) $(PYOCD) erase -t nrf51 --chip
 
 info:
-	$(PY) ../../tools_py/chipinfo.py
+	$(TO) $(PY) ../../tools_py/chipinfo.py
 
 clean:
 	rm -rf $(BUILD)

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600" viewBox="0 0 900 600">
+<rect width="900" height="600" fill="#fff"/>
+<text x="450.0" y="32" font-size="18" fill="#111" text-anchor="middle" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >Sơ đồ nối dây: module nRF51822 + mạch nạp SWD + OLED 1,3 inch</text>
+<rect x="40" y="100" width="190" height="280" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="2"/>
+<text x="54" y="128" font-size="15" fill="#222" text-anchor="start" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >Mạch nạp SWD</text>
+<text x="54" y="148" font-size="11" fill="#555" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif" >CMSIS-DAP / ST-Link / J-Link</text>
+<circle cx="216" cy="185" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/>
+<text x="204" y="189" font-size="12" fill="#222" text-anchor="end" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >SWDIO</text>
+<circle cx="216" cy="235" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/>
+<text x="204" y="239" font-size="12" fill="#222" text-anchor="end" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >SWCLK</text>
+<circle cx="216" cy="285" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/>
+<text x="204" y="289" font-size="12" fill="#222" text-anchor="end" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >GND</text>
+<circle cx="216" cy="335" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/>
+<text x="204" y="339" font-size="12" fill="#222" text-anchor="end" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >3V3</text>
+<rect x="340" y="100" width="260" height="280" rx="8" fill="#2e7d32"/>
+<rect x="430" y="200" width="80" height="80" rx="3" fill="#cfd8dc" stroke="#90a4ae"/>
+<text x="470" y="236" font-size="12" fill="#263238" text-anchor="middle" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >nRF51822</text>
+<text x="470" y="254" font-size="10" fill="#263238" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif" >QFAA/QFAC</text>
+<text x="470" y="124" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >Module nRF51822</text>
+<circle cx="354" cy="185" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/>
+<text x="366" y="189" font-size="12" fill="#fff" text-anchor="start" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >SWDIO</text>
+<circle cx="354" cy="235" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/>
+<text x="366" y="239" font-size="12" fill="#fff" text-anchor="start" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >SWCLK</text>
+<circle cx="354" cy="285" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/>
+<text x="366" y="289" font-size="12" fill="#fff" text-anchor="start" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >GND</text>
+<circle cx="354" cy="335" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/>
+<text x="366" y="339" font-size="12" fill="#fff" text-anchor="start" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >3V3</text>
+<circle cx="586" cy="185" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/>
+<text x="574" y="189" font-size="12" fill="#fff" text-anchor="end" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >GND</text>
+<circle cx="586" cy="235" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/>
+<text x="574" y="239" font-size="12" fill="#fff" text-anchor="end" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >3V3</text>
+<circle cx="586" cy="285" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/>
+<text x="574" y="289" font-size="12" fill="#fff" text-anchor="end" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >P0.07</text>
+<circle cx="586" cy="335" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/>
+<text x="574" y="339" font-size="12" fill="#fff" text-anchor="end" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >P0.30</text>
+<polyline points="216,185 354,185" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="216,235 354,235" fill="none" stroke="#7b1fa2" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="216,285 354,285" fill="none" stroke="#212121" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="216,335 354,335" fill="none" stroke="#d32f2f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="586,185 674,185" fill="none" stroke="#212121" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="586,235 674,235" fill="none" stroke="#d32f2f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="586,285 674,285" fill="none" stroke="#2e9e44" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="586,335 674,335" fill="none" stroke="#1e6fd9" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="660" y="100" width="220" height="279" rx="8" fill="#1a237e"/><rect x="728" y="116" width="138" height="219" rx="4" fill="#000" stroke="#5c6bc0"/><text x="797.0" y="223.5" font-size="15" fill="#80deea" text-anchor="middle" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >OLED 1.3"</text><text x="797.0" y="243.5" font-size="12" fill="#80deea" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif" >128x64 SH1106</text><circle cx="674" cy="185" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/><text x="686" y="189" font-size="12" fill="#fff" text-anchor="start" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >GND</text><circle cx="674" cy="235" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/><text x="686" y="239" font-size="12" fill="#fff" text-anchor="start" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >VCC</text><circle cx="674" cy="285" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/><text x="686" y="289" font-size="12" fill="#fff" text-anchor="start" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >SCL</text><circle cx="674" cy="335" r="5" fill="#ffd54f" stroke="#a67c00" stroke-width="1"/><text x="686" y="339" font-size="12" fill="#fff" text-anchor="start" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >SDA</text><text x="770.0" y="399" font-size="13" fill="#222" text-anchor="middle" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >Module OLED 1,3 inch giao tiếp I2C</text>
+<rect x="250" y="163" width="52" height="22" rx="4" fill="#ef6c00"/><text x="276.0" y="179" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >SWDIO</text>
+<rect x="250" y="213" width="52" height="22" rx="4" fill="#7b1fa2"/><text x="276.0" y="229" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >SWCLK</text>
+<rect x="250" y="263" width="52" height="22" rx="4" fill="#212121"/><text x="276.0" y="279" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >GND</text>
+<rect x="250" y="313" width="52" height="22" rx="4" fill="#d32f2f"/><text x="276.0" y="329" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >3V3</text>
+<rect x="608" y="263" width="40" height="22" rx="4" fill="#2e9e44"/><text x="628.0" y="279" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >SCL</text>
+<rect x="608" y="313" width="40" height="22" rx="4" fill="#1e6fd9"/><text x="628.0" y="329" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >SDA</text>
+<rect x="40" y="440" width="820" height="142" rx="6" fill="#fff8e1" stroke="#f9a825"/><text x="52" y="462" font-size="13" fill="#222" text-anchor="start" font-weight="bold" font-family="Helvetica, Arial, sans-serif" >Lưu ý</text><text x="52" y="484" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif" >• SCL = P0.07, SDA = P0.30 là mặc định trong firmware/port/nrf51/board_config.h. Vị trí chân thật phụ thuộc loại module, nối theo tên chân</text><text x="52" y="502" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif" >   rồi sửa board_config.h nếu dùng chân khác.</text><text x="52" y="520" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif" >• Toàn bộ mạch chạy 3,3 V (chip nRF51822 chịu tối đa 3,6 V). Không đưa 5 V vào chân nào.</text><text x="52" y="538" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif" >• Chỉ một nguồn 3,3 V cấp cho module: hoặc lấy từ chân 3V3 của mạch nạp, hoặc dùng bộ giảm áp riêng và bỏ dây 3V3 của mạch nạp (vẫn nối GND chung).</text><text x="52" y="556" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif" >• Module OLED thường đã có điện trở kéo lên 4,7 kΩ. Thứ tự chân trên module có thể khác, đọc chữ in trên mạch rồi nối theo tên chân.</text><text x="52" y="574" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif" >• Địa chỉ I2C mặc định 0x3C. Module in "7A" thì đổi sang 0x3D.</text>
+</svg>

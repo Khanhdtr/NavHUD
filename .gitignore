@@ -4,6 +4,9 @@
 # Build output
 /firmware/build*/
 /firmware/port/nrf51/build/
+/firmware/port/esp32/build/
+/firmware/port/esp32/sdkconfig
+/firmware/port/esp32/sdkconfig.old
 /android-logger/build/
 /android-logger/app/build/
 /android-logger/.gradle/
