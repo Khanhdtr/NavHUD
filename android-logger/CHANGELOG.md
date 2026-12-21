@@ -2,6 +2,14 @@
 
 Số phiên bản theo dạng chính.phụ.vá. Mỗi bản phát hành có một nhãn git `app-v<số phiên bản>`.
 
+## 2.1.0
+
+- Thêm thiết bị nhận thứ hai: đồng hồ Galaxy Fit3 (firmware đã vá bằng fit3-toolkit, app NavHUD .f3x trong thư mục fit3/).
+  Màn hình chính có hai công tắc chọn nơi nhận: mạch HUD (OLED) và đồng hồ; dùng một hoặc cả hai.
+- Đồng hồ nhận bản tin qua kết nối GATT của Galaxy Wearable (dịch vụ phụ kiện Samsung, dịch vụ số 25, chỉ ghi, không đọc).
+  Nội dung giống bản tin gửi mạch HUD (NAV, NAV_CLEAR, SPEED); ảnh mũi tên 48x48 chia hai phần và gửi lại mỗi 10 giây.
+- Mạch HUD vẫn hoạt động y như 2.0.0; giao thức với mạch không đổi.
+
 ## 2.0.0
 
 Bản dùng hằng ngày, thay cho bản thử nghiệm 1.x.

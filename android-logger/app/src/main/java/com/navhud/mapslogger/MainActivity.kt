@@ -30,6 +30,9 @@ class MainActivity : Activity() {
     private lateinit var sw: Switch
     private lateinit var swSub: TextView
     private lateinit var vDevice: TextView
+    private lateinit var vFit: TextView
+    private lateinit var swHud: Switch
+    private lateinit var swFit: Switch
     private lateinit var vRun: TextView
     private lateinit var vFw: TextView
     private val ui = Handler(Looper.getMainLooper())
@@ -53,11 +56,18 @@ class MainActivity : Activity() {
         sw = findViewById(R.id.sw)
         swSub = findViewById(R.id.swSub)
         vDevice = findViewById(R.id.vDevice)
+        vFit = findViewById(R.id.vFit)
+        swHud = findViewById(R.id.swHud)
+        swFit = findViewById(R.id.swFit)
         vRun = findViewById(R.id.vRun)
         vFw = findViewById(R.id.vFw)
         findViewById<TextView>(R.id.vApp).text = appVersion()
         findViewById<View>(R.id.rowSwitch).setOnClickListener { sw.toggle() }
+        findViewById<View>(R.id.rowHud).setOnClickListener { swHud.toggle() }
+        findViewById<View>(R.id.rowFit).setOnClickListener { swFit.toggle() }
         sw.setOnCheckedChangeListener { _, on -> if (!rendering) onUserToggle(on) }
+        swHud.setOnCheckedChangeListener { _, on -> if (!rendering) { HudService.setTarget(this, HudService.TARGET_HUD, on); render() } }
+        swFit.setOnCheckedChangeListener { _, on -> if (!rendering) { HudService.setTarget(this, HudService.TARGET_FIT3, on); render() } }
 
         if (!prefs.getBoolean("onboarded", false)) startSetup(enableAfter = false)
     }
@@ -93,17 +103,31 @@ class MainActivity : Activity() {
 
     private fun render() {
         val on = HudService.isEnabled(this) || wantEnable
-        if (sw.isChecked != on) { rendering = true; sw.isChecked = on; rendering = false }
+        val tHud = HudService.target(this, HudService.TARGET_HUD)
+        val tFit = HudService.target(this, HudService.TARGET_FIT3)
+        rendering = true
+        if (sw.isChecked != on) sw.isChecked = on
+        if (swHud.isChecked != tHud) swHud.isChecked = tHud
+        if (swFit.isChecked != tFit) swFit.isChecked = tFit
+        rendering = false
         val run = HudService.running
         swSub.text = when {
             !run -> "Đang tắt"
-            HudService.ready -> "Đã kết nối thiết bị"
+            !tHud && !tFit -> "Chưa chọn thiết bị nhận"
+            HudService.anyReady() -> "Đã kết nối thiết bị"
             else -> "Đang chờ thiết bị"
         }
         vDevice.text = when {
+            !tHud -> "Không dùng"
             !run -> "Chưa kết nối"
             HudService.status.isBlank() -> "Đang khởi động"
             else -> HudService.status.replaceFirstChar { it.uppercase() }
+        }
+        vFit.text = when {
+            !tFit -> "Không dùng"
+            !run -> "Chưa kết nối"
+            HudService.fitStatus.isBlank() -> "Đang khởi động"
+            else -> HudService.fitStatus.replaceFirstChar { it.uppercase() }
         }
         vFw.text = if (run && HudService.ready && HudService.firmware.isNotEmpty()) HudService.firmware else "Chưa rõ"
         renderRun()

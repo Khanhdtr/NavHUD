@@ -2,7 +2,7 @@
 
 App đọc chỉ dẫn đường đi từ thông báo của Google Maps và gửi sang thiết bị NavHUD qua Bluetooth LE.
 
-Phiên bản hiện tại: 2.0.0. Lịch sử thay đổi ở [CHANGELOG.md](CHANGELOG.md).
+Phiên bản hiện tại: 2.1.0. Lịch sử thay đổi ở [CHANGELOG.md](CHANGELOG.md).
 Bản 1.x (Maps Logger, có màn hình log và các nút thử) nằm ở nhãn `app-v1.0.0`.
 
 ## Cách dùng
@@ -14,10 +14,19 @@ Màn hình chính chỉ có một công tắc.
 - Gạt bật: app chạy nền, tìm thiết bị NavHUD và giữ kết nối, kể cả khi đã đóng app hoặc tắt màn hình.
   Thanh thông báo hiện "NavHUD đang bật" kèm tình trạng kết nối, thời gian đã chạy và nút Tắt.
 - Gạt tắt: ngắt kết nối và dừng chạy nền. Mặc định sau khi cài là tắt.
-- Bên dưới công tắc: tình trạng kết nối thiết bị, thời gian chạy nền, phiên bản firmware của thiết bị, phiên bản app.
+- Thẻ "Gửi chỉ đường tới": hai công tắc chọn nơi nhận, mạch HUD (OLED) và đồng hồ Galaxy Fit3; bật một hoặc cả hai.
+  Mặc định chỉ mạch HUD. Đổi lúc đang chạy thì dịch vụ tự nối lại theo lựa chọn mới.
+- Bên dưới: tình trạng kết nối từng thiết bị, thời gian chạy nền, phiên bản firmware của mạch, phiên bản app.
 
 Công tắc nhớ vị trí. Nếu hệ thống dừng app lúc đang bật, dịch vụ tự chạy lại; nếu không tự chạy lại được
 thì lần mở app kế tiếp sẽ chạy lại.
+
+## Đồng hồ Galaxy Fit3
+
+Đồng hồ phải đã nạp firmware của fit3-toolkit và cài app NavHUD.f3x (xem [../fit3/README.md](../fit3/README.md)),
+và đã ghép đôi với điện thoại qua Galaxy Wearable. App tìm trong danh sách thiết bị đã ghép đôi một máy tên bắt đầu bằng
+"Galaxy Fit3" rồi nối GATT; Galaxy Wearable vẫn hoạt động song song vì Android dùng chung một kết nối.
+App chỉ ghi bản tin lên đồng hồ, không đọc, không trả lời gì. Trên đồng hồ phải mở app NavHUD thì mới thấy chỉ đường.
 
 ## Quyền
 
@@ -95,6 +104,7 @@ Thử thiết bị:
     adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a ping --es text xin_chao
     adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a test --ei mode 4
     adb shell am startservice -n com.navhud.mapslogger/.HudService -a stop
+    adb shell am start-foreground-service -n com.navhud.mapslogger/.HudService -a fit3dump   # in hex các khung gửi đồng hồ Fit3 (xem ../fit3/README.md)
 
 Chế độ thử màn hình: 0 thoát, 1 sáng toàn bộ, 2 lưu ảnh, 3 khung viền, 4 chữ, 5 tốc độ vẽ.
 
@@ -105,6 +115,8 @@ Chế độ thử màn hình: 0 thoát, 1 sáng toàn bộ, 2 lưu ảnh, 3 khun
 | `MainActivity.kt` | Công tắc, hiển thị trạng thái, chuỗi xin quyền |
 | `HudService.kt` | Dịch vụ chạy nền: bắt tay với thiết bị, gửi chỉ dẫn, thông báo trạng thái |
 | `HudTransport.kt` | Kênh Bluetooth LE (Nordic UART Service) |
+| `Fit3Link.kt` | Đường ghi GATT sang đồng hồ Galaxy Fit3 (dịch vụ phụ kiện Samsung) |
+| `Fit3Proto.kt` | Bản tin NavHUD và khung Samsung cho đồng hồ |
 | `HudProto.kt` | Giao thức, phải khớp với `firmware/core/hud_proto.h` |
 | `MapsNotificationListener.kt` | Đọc và tách thông báo chỉ đường của Google Maps |
 | `NavState.kt` | Chỉ dẫn mới nhất, dùng chung giữa hai dịch vụ |

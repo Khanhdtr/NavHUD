@@ -38,6 +38,39 @@
             android:layout_width="wrap_content" android:layout_height="wrap_content" />
     </LinearLayout>
 
+    <!-- Thiết bị nhận chỉ đường -->
+    <LinearLayout
+        android:orientation="vertical"
+        android:background="@drawable/card"
+        android:layout_marginTop="14dp"
+        android:paddingStart="20dp" android:paddingEnd="14dp" android:paddingTop="12dp" android:paddingBottom="6dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:text="Gửi chỉ đường tới"
+            android:textColor="@color/text_dim" android:textSize="13sp"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+
+        <LinearLayout android:id="@+id/rowHud" android:orientation="horizontal" android:gravity="center_vertical"
+            android:paddingTop="8dp" android:paddingBottom="8dp"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:text="Mạch HUD (OLED)" android:textColor="@color/text" android:textSize="16sp"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+            <Switch android:id="@+id/swHud" android:saveEnabled="false"
+                android:contentDescription="Gửi tới mạch HUD"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        </LinearLayout>
+        <View android:background="@color/line" android:layout_width="match_parent" android:layout_height="1dp" />
+
+        <LinearLayout android:id="@+id/rowFit" android:orientation="horizontal" android:gravity="center_vertical"
+            android:paddingTop="8dp" android:paddingBottom="8dp"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:text="Đồng hồ Galaxy Fit3" android:textColor="@color/text" android:textSize="16sp"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+            <Switch android:id="@+id/swFit" android:saveEnabled="false"
+                android:contentDescription="Gửi tới đồng hồ Galaxy Fit3"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- Trạng thái -->
     <LinearLayout
         android:orientation="vertical"
@@ -48,9 +81,19 @@
 
         <LinearLayout android:orientation="horizontal" android:paddingTop="14dp" android:paddingBottom="14dp"
             android:layout_width="match_parent" android:layout_height="wrap_content">
-            <TextView android:text="Thiết bị" android:textColor="@color/text_dim" android:textSize="15sp"
+            <TextView android:text="Mạch HUD" android:textColor="@color/text_dim" android:textSize="15sp"
                 android:layout_width="wrap_content" android:layout_height="wrap_content" />
             <TextView android:id="@+id/vDevice" android:textColor="@color/text" android:textSize="15sp"
+                android:gravity="end" android:layout_marginStart="16dp"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+        </LinearLayout>
+        <View android:background="@color/line" android:layout_width="match_parent" android:layout_height="1dp" />
+
+        <LinearLayout android:orientation="horizontal" android:paddingTop="14dp" android:paddingBottom="14dp"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:text="Đồng hồ Fit3" android:textColor="@color/text_dim" android:textSize="15sp"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <TextView android:id="@+id/vFit" android:textColor="@color/text" android:textSize="15sp"
                 android:gravity="end" android:layout_marginStart="16dp"
                 android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
         </LinearLayout>

@@ -42,17 +42,24 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
         const val ACTION_PING = "ping"         // extra "text"
         const val ACTION_TEST = "test"         // extra "mode" 0..5
         const val ACTION_CONTRAST = "contrast" // extra "value" 0..255
+        const val ACTION_RETARGET = "retarget" // người dùng đổi thiết bị nhận trong lúc đang chạy
+        const val ACTION_FIT3_DUMP = "fit3dump" // debug: ghi ra logcat các khung sẽ gửi đồng hồ (chỉ đường thật nếu có, không thì mẫu)
         private const val TAG = "HudService"
         private const val PREFS = "hud"
         private const val CHANNEL = "hud_state"
         private const val NOTIF_ID = 3
         private const val RESEND_MS = 5000L
         private const val SPEED_STALE_MS = 5000L
+        private const val FIT3_ICON_RESEND_MS = 10000L   // đồng hồ không hỏi lại ảnh được: gửi lại đều đặn
+        const val TARGET_HUD = "target_hud"               // mạch HUD (ESP32/nRF) qua Nordic UART
+        const val TARGET_FIT3 = "target_fit3"             // đồng hồ Galaxy Fit3
 
         @Volatile var running = false
         @Volatile var ready = false           // đã nối và bắt tay xong với HUD
         @Volatile var status = ""             // mô tả ngắn tình trạng kết nối
         @Volatile var firmware = ""           // phiên bản firmware HUD báo về, rỗng nếu chưa biết
+        @Volatile var fitReady = false        // đã nối đồng hồ Fit3
+        @Volatile var fitStatus = ""
         @Volatile var startedAt = 0L          // SystemClock.elapsedRealtime() lúc bật
         var onChange: (() -> Unit)? = null
 
@@ -65,6 +72,19 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
         fun setEnabled(ctx: Context, on: Boolean) {
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enabled", on).apply()
         }
+
+        /** Thiết bị nhận chỉ đường: mặc định chỉ mạch HUD, giữ nguyên cách dùng cũ. */
+        fun target(ctx: Context, key: String): Boolean =
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, key == TARGET_HUD)
+
+        /** Đổi thiết bị nhận; đang chạy thì dịch vụ nối lại theo lựa chọn mới. */
+        fun setTarget(ctx: Context, key: String, on: Boolean) {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(key, on).apply()
+            if (running) ctx.startService(Intent(ctx, HudService::class.java).setAction(ACTION_RETARGET))
+        }
+
+        /** Có ít nhất một thiết bị đã nối. */
+        fun anyReady() = ready || fitReady
 
         /** Bật. Chỉ gọi khi app đang hiện trên màn hình và đã đủ quyền. */
         fun start(ctx: Context) {
@@ -89,6 +109,13 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
     }
 
     private var transport: HudTransport? = null
+    private var fit3: Fit3Link? = null
+    private var fLastNav: ByteArray? = null      // trạng thái đã gửi sang đồng hồ, tách riêng với mạch HUD
+    private var fLastCleared = false
+    private var fLastSpeed = -2
+    private var fIconHash: Long? = null
+    private var fIconAt = 0L
+    private var fSeq = 0
     private var pk = HudProto.Packetizer()
     private var ra = HudProto.Reassembler()
     private var lastNav: ByteArray? = null
@@ -121,6 +148,8 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
             ACTION_PING -> sendPing(intent.getStringExtra("text") ?: "xin chao HUD")
             ACTION_TEST -> sendTest(intent.getIntExtra("mode", 0))
             ACTION_CONTRAST -> sendMsg(HudProto.MSG_SETTINGS, byteArrayOf(intent.getIntExtra("value", 0xCF).toByte()))
+            ACTION_RETARGET -> if (running) { val k = transportKind; shutdown(); startLink(k) }
+            ACTION_FIT3_DUMP -> if (DevHooks.DEBUG) fit3Dump()
             else -> {
                 // intent rỗng = hệ thống tự dựng lại dịch vụ sau khi bị dừng: chỉ chạy tiếp nếu công tắc còn bật
                 val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -151,18 +180,24 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
         shutdown()
         val dev = DevHooks.transport(kind, this)
         transportKind = if (dev != null) kind else "ble"
-        transport = dev ?: BleTransport(this, this)
+        val wantHud = dev != null || target(this, TARGET_HUD)
+        val wantFit = target(this, TARGET_FIT3)
+        transport = if (wantHud) dev ?: BleTransport(this, this) else null
+        fit3 = if (wantFit) Fit3Link(this, fitCb) else null
         running = true
         firmware = ""
         startedAt = SystemClock.elapsedRealtime()
         startedWall = System.currentTimeMillis()
-        status = "đang khởi động"
-        log("bắt đầu, kênh: $transportKind")
+        status = if (wantHud) "đang khởi động" else ""
+        fitStatus = if (wantFit) "đang khởi động" else ""
+        fSeq = (getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("fit3_seq", 0) + 64) and 0xFFFF
+        log("bắt đầu, kênh: $transportKind, mạch HUD: $wantHud, Fit3: $wantFit")
         // Một số máy ngắt dịch vụ đọc thông báo khi dọn nền: yêu cầu hệ thống nối lại
         if (!NavState.listenerConnected) try {
             NotificationListenerService.requestRebind(ComponentName(this, MapsNotificationListener::class.java))
         } catch (_: Throwable) {}
         transport?.start()
+        fit3?.start()
         NavState.addListener(navListener)
         startSpeed()
         main.postDelayed(resend, RESEND_MS)
@@ -181,7 +216,11 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
         try { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(this) } catch (_: Throwable) {}
         transport?.stop()
         transport = null
+        fit3?.stop()
+        fit3 = null
+        fitReady = false
         status = ""
+        fitStatus = ""
         log("đã dừng")
     }
 
@@ -195,8 +234,13 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
 
     private fun stateText(): String = when {
         !running -> "Đang tắt"
-        ready -> "Đã kết nối thiết bị"
-        else -> status.replaceFirstChar { it.uppercase() }
+        transport == null && fit3 == null -> "Chưa chọn thiết bị nhận"
+        ready && fitReady -> "Đã kết nối mạch HUD và đồng hồ"
+        ready && fit3 == null -> "Đã kết nối thiết bị"
+        fitReady && transport == null -> "Đã kết nối đồng hồ"
+        ready -> "Đã nối mạch HUD, đồng hồ: $fitStatus"
+        fitReady -> "Đã nối đồng hồ, mạch HUD: $status"
+        else -> (if (status.isNotEmpty()) status else fitStatus).replaceFirstChar { it.uppercase() }
     }
 
     private fun buildNotification(): Notification {
@@ -297,6 +341,19 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
         changed()
     }
 
+    /** Gọi lại từ đường nối đồng hồ Fit3. */
+    private val fitCb = object : HudTransport.Callbacks {
+        override fun onStatus(text: String) { if (text != fitStatus) { fitStatus = text; log("Fit3: $text"); changed() } }
+        override fun onReady() {
+            fitReady = true
+            fLastNav = null; fLastCleared = false; fLastSpeed = -2; fIconHash = null; fIconAt = 0
+            pushState(true)
+            changed()
+        }
+        override fun onLost() { if (fitReady) log("mất kết nối với đồng hồ"); fitReady = false; changed() }
+        override fun onPacket(pkt: ByteArray) {}
+    }
+
     override fun onPacket(pkt: ByteArray) {
         val m = ra.feed(pkt) ?: return
         val p = m.second
@@ -349,9 +406,10 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
         log("→ thử màn hình, chế độ $mode")
     }
 
-    /** Gửi trạng thái chỉ đường hiện tại. force = gửi cả khi không đổi. */
+    /** Gửi trạng thái chỉ đường hiện tại tới mọi thiết bị đã nối. force = gửi cả khi không đổi. */
     private fun pushState(force: Boolean) {
-        if (!ready) return
+        if (!ready && !fitReady) return
+        var nav: ByteArray? = null
         if (NavState.active) {
             val bmp = NavState.icon
             if (bmp !== iconSrc) {
@@ -364,24 +422,78 @@ class HudService : Service(), LocationListener, HudTransport.Callbacks {
                     h
                 }
             }
-            val nav = HudProto.navPayload(NavState.dist, NavState.road, NavState.roadDesc,
+            nav = HudProto.navPayload(NavState.dist, NavState.road, NavState.roadDesc,
                 NavState.ete, NavState.totalDist, NavState.eta, iconHash)
-            if (force || !nav.contentEquals(lastNav)) {
-                sendMsg(HudProto.MSG_NAV, nav)
-                if (!nav.contentEquals(lastNav))
-                    log("→ chỉ đường: ${NavState.dist} | ${NavState.roadDesc} | ${NavState.road} | ${NavState.ete} · ${NavState.totalDist} · ${NavState.eta}")
-                lastNav = nav
-            }
-            lastCleared = false
-        } else if (force || !lastCleared) {
-            sendMsg(HudProto.MSG_NAV_CLEAR)
-            if (!lastCleared) log("→ hết chỉ đường")
-            lastCleared = true
-            lastNav = null
+            if (!nav.contentEquals(lastNav) && !nav.contentEquals(fLastNav))
+                log("→ chỉ đường: ${NavState.dist} | ${NavState.roadDesc} | ${NavState.road} | ${NavState.ete} · ${NavState.totalDist} · ${NavState.eta}")
+        } else if (!lastCleared && !fLastCleared) log("→ hết chỉ đường")
+        val speed = (if (speedKmh < 0) 0xFF else speedKmh).toByte()
+
+        if (ready) {
+            if (nav != null) {
+                if (force || !nav.contentEquals(lastNav)) { sendMsg(HudProto.MSG_NAV, nav); lastNav = nav }
+                lastCleared = false
+            } else if (force || !lastCleared) { sendMsg(HudProto.MSG_NAV_CLEAR); lastCleared = true; lastNav = null }
+            if (force || speedKmh != lastSpeed) { sendMsg(HudProto.MSG_SPEED, byteArrayOf(speed)); lastSpeed = speedKmh }
         }
-        if (force || speedKmh != lastSpeed) {
-            sendMsg(HudProto.MSG_SPEED, byteArrayOf((if (speedKmh < 0) 0xFF else speedKmh).toByte()))
-            lastSpeed = speedKmh
+
+        if (fitReady) {
+            val now = SystemClock.elapsedRealtime()
+            if (nav != null) {
+                // ảnh đi trước bản tin NAV để đồng hồ có mũi tên ngay khi vẽ; gửi lại đều vì đồng hồ không hỏi lại được
+                val h = iconHash
+                if (h != null && (h != fIconHash || now - fIconAt >= FIT3_ICON_RESEND_MS)) {
+                    icons[h]?.let { bits -> for (p in Fit3Proto.iconParts(bits)) fitSend(Fit3Proto.MSG_ICON_PART, p) }
+                    fIconHash = h; fIconAt = now
+                }
+                if (force || !nav.contentEquals(fLastNav)) { fitSend(HudProto.MSG_NAV, nav); fLastNav = nav }
+                fLastCleared = false
+            } else if (force || !fLastCleared) { fitSend(HudProto.MSG_NAV_CLEAR, ByteArray(0)); fLastCleared = true; fLastNav = null; fIconHash = null }
+            if (force || speedKmh != fLastSpeed) { fitSend(HudProto.MSG_SPEED, byteArrayOf(speed)); fLastSpeed = speedKmh }
         }
+    }
+
+    /** Một bản tin NavHUD trong một khung Samsung sang đồng hồ. Số thứ tự tăng dần và được nhớ qua các lần mở app. */
+    private fun fitSend(type: Int, payload: ByteArray) {
+        val sink = fitSink ?: fit3?.let { it::send } ?: return
+        val f = Fit3Proto.frame(Fit3Proto.ACC_SERVICE, Fit3Proto.message(fSeq, type, payload))
+        if (f == null) { log("bản tin 0x${"%02x".format(type)} dài ${payload.size} byte, không vừa một khung") ; return }
+        fSeq = (fSeq + 1) and 0xFFFF
+        if (fSeq and 15 == 0) getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("fit3_seq", fSeq).apply()
+        sink(f)
+    }
+
+    private var fitSink: ((ByteArray) -> Unit)? = null
+
+    /**
+     * Debug: tạo đúng các khung sẽ ghi sang đồng hồ và in hex ra logcat (mỗi dòng "fit3 frame <hex>"), không cần đồng hồ.
+     * Dùng chỉ đường thật nếu Google Maps đang chỉ đường, không thì một bộ mẫu có ảnh mũi tên vẽ tay.
+     * Trên máy tính: fit3/emu/shots.py --replay bơm các khung này vào bộ mô phỏng chạy mã app của đồng hồ.
+     */
+    private fun fit3Dump() {
+        val real = NavState.active
+        if (!real) {
+            val bmp = android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(bmp)
+            val p = android.graphics.Paint().apply { color = 0xFFFFFFFF.toInt(); strokeWidth = 7f; style = android.graphics.Paint.Style.STROKE; isAntiAlias = false }
+            c.drawLine(14f, 44f, 14f, 16f, p); c.drawLine(14f, 16f, 34f, 16f, p)
+            p.style = android.graphics.Paint.Style.FILL
+            c.drawPath(android.graphics.Path().apply { moveTo(32f, 4f); lineTo(46f, 16f); lineTo(32f, 28f); close() }, p)
+            NavState.publish(bmp, true, "450 m", "Đ. Lê Văn Duyệt", "về hướng Bến Thành", "14 phút", "4,3 km", "11:46")
+        }
+        val keepReady = fitReady; val keepSeq = fSeq
+        val saved = arrayOf(fLastNav, fLastCleared, fLastSpeed, fIconHash, fIconAt)
+        fLastNav = null; fLastCleared = false; fLastSpeed = -2; fIconHash = null; fIconAt = 0
+        if (speedKmh < 0) { speedKmh = 42 }
+        var n = 0
+        fitSink = { f -> n++; log("fit3 frame " + f.joinToString("") { "%02x".format(it) }) }
+        fitReady = true
+        try { pushState(true) } finally {
+            fitSink = null; fitReady = keepReady; fSeq = keepSeq
+            @Suppress("UNCHECKED_CAST")
+            run { fLastNav = saved[0] as ByteArray?; fLastCleared = saved[1] as Boolean; fLastSpeed = saved[2] as Int; fIconHash = saved[3] as Long?; fIconAt = saved[4] as Long }
+        }
+        log("fit3 dump: $n khung, nguồn: ${if (real) "Google Maps" else "mẫu"}")
+        if (!real) NavState.publish(null, false, "", "", "", "", "", "")
     }
 }

@@ -12,8 +12,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // versionCode = major*10000 + minor*100 + patch
-        versionCode = 20000
-        versionName = "2.0.0"
+        versionCode = 20100
+        versionName = "2.1.0"
     }
     buildTypes {
         // debug: thêm công cụ thử nghiệm (src/debug), điều khiển được qua adb
