@@ -1,0 +1,2 @@
+# gói firmware dựng từ firmware gốc của Samsung: không đưa lên git
+build/*.bin
